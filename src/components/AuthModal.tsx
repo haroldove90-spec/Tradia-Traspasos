@@ -57,7 +57,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       if (error) {
-        if (error.message.toLowerCase().includes('invalid login credentials')) {
+        const msg = error.message.toLowerCase();
+        if (msg.includes('invalid api key')) {
+          throw new Error(
+            'Clave API de Supabase inválida. Verifica que VITE_SUPABASE_ANON_KEY en Vercel o tu entorno coincida exactamente con la Publishable/Anon Key de Supabase (sin comillas ni espacios) y vuelve a desplegar.'
+          );
+        }
+        if (msg.includes('invalid login credentials')) {
           throw new Error(
             'Usuario o contraseña incorrectos. Verifica tus datos o confirma haber ejecutado el script SQL en Supabase.'
           );

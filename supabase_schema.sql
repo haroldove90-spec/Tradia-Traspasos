@@ -601,6 +601,41 @@ BEGIN
 END $$;
 
 -- ============================================================================
+-- 10b. PERMISOS EXPLÍCITOS (GRANT) PARA POSTGREST (ROLES ANON Y AUTHENTICATED)
+-- Necesario en proyectos Supabase nuevos para evitar error 401 / 42501
+-- ("permission denied for table ..."). Todas las tablas siguen protegidas por RLS.
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- Permisos de lectura pública y envío de leads para visitantes (anon)
+GRANT SELECT ON TABLE
+  public.site_settings,
+  public.categories,
+  public.traspasos,
+  public.testimonials,
+  public.faqs,
+  public.guides,
+  public.plans,
+  public.valuation_multipliers
+TO anon;
+
+GRANT INSERT ON TABLE public.leads TO anon;
+
+-- Permisos completos gobernados por RLS para usuarios autenticados y admins
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- Permisos de ejecución para funciones RPC
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
+
+-- Permisos por defecto para futuras tablas/secuencias en public
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO anon, authenticated;
+
+-- ============================================================================
 -- 11. DATOS INICIALES (SEED DATA) - CONTENIDO CMS + CATÁLOGO MÉXICO
 -- ============================================================================
 INSERT INTO public.site_settings (

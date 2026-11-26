@@ -1,13 +1,26 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { StorageMediaItem } from '../types/traspaso';
 
-const rawUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
-const rawKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+function cleanEnvValue(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .trim()
+    .replace(/^['"`]+|['"`]+$/g, '')
+    .trim();
+}
+
+const rawUrl = cleanEnvValue(import.meta.env.VITE_SUPABASE_URL);
+const rawKey = cleanEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY).replace(/^Bearer\s+/i, '').trim();
 
 // Normalize URL if user accidentally included /rest/v1/
 const normalizedUrl = rawUrl.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+const hasPlaceholderValues =
+  !normalizedUrl ||
+  !rawKey ||
+  normalizedUrl.includes('YOUR_PROJECT_ID') ||
+  rawKey.includes('YOUR_SUPABASE_');
 
-export const isSupabaseConfigured = Boolean(normalizedUrl && rawKey);
+export const isSupabaseConfigured = !hasPlaceholderValues;
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(normalizedUrl, rawKey, {
