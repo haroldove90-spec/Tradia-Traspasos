@@ -193,6 +193,9 @@ export default function App() {
     setCurrentUser(null);
     setAllUsers([]);
     setLeads([]);
+    if (currentView === 'dashboard') {
+      setCurrentView('home');
+    }
   };
 
   const toggleFavorite = async (id: string) => {
@@ -467,6 +470,8 @@ export default function App() {
         onNavigate={(view) => {
           if (view === 'legal') {
             setLegalModalTab('faq');
+          } else if (view === 'dashboard' && !currentUser) {
+            setIsAuthModalOpen(true);
           } else {
             setCurrentView(view as any);
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -617,6 +622,10 @@ export default function App() {
         settings={settings}
         categories={categories}
         onNavigate={(view) => {
+          if (view === 'dashboard' && !currentUser) {
+            setIsAuthModalOpen(true);
+            return;
+          }
           setCurrentView(view as any);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}

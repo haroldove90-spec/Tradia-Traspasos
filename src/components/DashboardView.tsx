@@ -258,6 +258,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   };
 
+  if (!currentUser) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-20 text-center space-y-5">
+        <div className="w-14 h-14 rounded-2xl bg-[#0F1014] text-[#F6710C] flex items-center justify-center mx-auto shadow-lg">
+          <Lock className="w-7 h-7" />
+        </div>
+        <div>
+          <h2 className="text-2xl font-extrabold text-[#0F1014]">Acceso Restringido al Panel</h2>
+          <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
+            Inicia sesión con tu usuario y contraseña para acceder al panel de administración y gestión de tu cuenta.
+          </p>
+        </div>
+        <button
+          onClick={onOpenAuth}
+          className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#F6710C] hover:bg-[#e06206] text-white text-sm font-bold rounded-xl shadow-md transition-all"
+        >
+          <LogIn className="w-4 h-4" />
+          Iniciar Sesión
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header Bar */}
