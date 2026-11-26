@@ -28,6 +28,7 @@ import { INITIAL_LISTINGS } from '../data/mockTraspasos';
 export interface AppDataBundle {
   connected: boolean;
   schemaMissing: boolean;
+  permissionsMissing: boolean;
   errorMessage?: string;
   settings: SiteSettings;
   categories: CategoryItem[];
@@ -287,6 +288,7 @@ export async function fetchInitialAppData(): Promise<AppDataBundle> {
   const fallback: AppDataBundle = {
     connected: false,
     schemaMissing: false,
+    permissionsMissing: false,
     settings: DEFAULT_SITE_SETTINGS,
     categories: DEFAULT_CATEGORIES,
     listings: INITIAL_LISTINGS,
@@ -331,11 +333,15 @@ export async function fetchInitialAppData(): Promise<AppDataBundle> {
         firstErr.code === 'PGRST205' ||
         msg.toLowerCase().includes('does not exist') ||
         msg.toLowerCase().includes('could not find the table');
+      const isPermissionDenied =
+        firstErr.code === '42501' ||
+        msg.toLowerCase().includes('permission denied');
 
       return {
         ...fallback,
-        connected: !isMissingTable,
+        connected: !isMissingTable && !isPermissionDenied,
         schemaMissing: isMissingTable,
+        permissionsMissing: isPermissionDenied,
         errorMessage: msg,
       };
     }
@@ -343,6 +349,7 @@ export async function fetchInitialAppData(): Promise<AppDataBundle> {
     return {
       connected: true,
       schemaMissing: false,
+      permissionsMissing: false,
       settings: settingsRes.data ? mapSettingsFromDb(settingsRes.data) : DEFAULT_SITE_SETTINGS,
       categories:
         categoriesRes.data && categoriesRes.data.length > 0
@@ -442,16 +449,76 @@ function mapProfileFromDb(data: any): UserProfile {
   };
 }
 
-export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
-  if (!supabase) return null;
+export interface SupabaseAuthUserLike {
+  id: string;
+  email?: string;
+  created_at?: string;
+  user_metadata?: Record<string, any>;
+}
+
+export function buildProfileFromAuthUser(authUser: SupabaseAuthUserLike): UserProfile {
+  const meta = authUser.user_metadata || {};
+  const rawRole = typeof meta.role === 'string' ? meta.role.toLowerCase() : '';
+  const allowedRoles: UserRole[] = ['admin', 'broker', 'vendedor', 'comprador'];
+  const role: UserRole = allowedRoles.includes(rawRole as UserRole)
+    ? (rawRole as UserRole)
+    : 'comprador';
+
+  const email = authUser.email || '';
+  const username =
+    typeof meta.username === 'string' && meta.username.trim()
+      ? meta.username.trim()
+      : email.split('@')[0] || 'usuario';
+
+  return {
+    id: authUser.id,
+    email,
+    username,
+    fullName:
+      typeof meta.full_name === 'string' && meta.full_name.trim()
+        ? meta.full_name.trim()
+        : username,
+    phone: typeof meta.phone === 'string' ? meta.phone : '',
+    avatarUrl: sanitizeUrl(typeof meta.avatar_url === 'string' ? meta.avatar_url : '', ''),
+    bio: typeof meta.bio === 'string' ? meta.bio : '',
+    role,
+    createdAt: authUser.created_at || new Date().toISOString(),
+  };
+}
+
+export async function fetchUserProfile(
+  userId: string,
+  authUserFallback?: SupabaseAuthUserLike
+): Promise<{ profile: UserProfile | null; permissionDenied: boolean }> {
+  if (!supabase) {
+    return {
+      profile: authUserFallback ? buildProfileFromAuthUser(authUserFallback) : null,
+      permissionDenied: false,
+    };
+  }
   const { data, error } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
-  return mapProfileFromDb(data);
+  if (error) {
+    const isPerm =
+      error.code === '42501' || (error.message || '').toLowerCase().includes('permission denied');
+    return {
+      profile: authUserFallback ? buildProfileFromAuthUser(authUserFallback) : null,
+      permissionDenied: isPerm,
+    };
+  }
+
+  if (!data) {
+    return {
+      profile: authUserFallback ? buildProfileFromAuthUser(authUserFallback) : null,
+      permissionDenied: false,
+    };
+  }
+
+  return { profile: mapProfileFromDb(data), permissionDenied: false };
 }
 
 export async function updateOwnProfileDb(

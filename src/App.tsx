@@ -26,6 +26,7 @@ import {
 } from './data/defaultCmsData';
 import { supabase } from './lib/supabase';
 import {
+  buildProfileFromAuthUser,
   createLeadDb,
   deleteCategoryDb,
   deleteFaqDb,
@@ -40,6 +41,7 @@ import {
   fetchUserProfile,
   patchListingFieldsDb,
   saveSiteSettingsDb,
+  SupabaseAuthUserLike,
   toggleFavoriteDb,
   updateLeadDb,
   updateOwnProfileDb,
@@ -77,6 +79,7 @@ export default function App() {
   // Supabase connection & CMS data state
   const [dbConnected, setDbConnected] = useState(false);
   const [schemaMissing, setSchemaMissing] = useState(false);
+  const [permissionsMissing, setPermissionsMissing] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
   const [listings, setListings] = useState<TraspasoListing[]>(INITIAL_LISTINGS);
@@ -119,6 +122,7 @@ export default function App() {
     const bundle = await fetchInitialAppData();
     setDbConnected(bundle.connected);
     setSchemaMissing(bundle.schemaMissing);
+    setPermissionsMissing(bundle.permissionsMissing);
     setSettings(bundle.settings);
     setCategories(bundle.categories);
     setListings(bundle.listings);
@@ -129,19 +133,28 @@ export default function App() {
     setValuationMultipliers(bundle.valuationMultipliers);
   }, []);
 
-  const loadAuthenticatedContext = useCallback(async (userId: string) => {
-    const profile = await fetchUserProfile(userId);
-    setCurrentUser(profile);
+  const loadAuthenticatedContext = useCallback(async (authUser: SupabaseAuthUserLike) => {
+    // Set immediate fallback profile from signed Supabase Auth session so Dashboard opens right away
+    const immediateFallback = buildProfileFromAuthUser(authUser);
+    setCurrentUser((prev) => (prev && prev.id === authUser.id ? prev : immediateFallback));
 
-    if (profile) {
+    const { profile, permissionDenied } = await fetchUserProfile(authUser.id, authUser);
+    if (permissionDenied) {
+      setPermissionsMissing(true);
+    }
+
+    const resolvedProfile = profile || immediateFallback;
+    setCurrentUser(resolvedProfile);
+
+    if (!permissionDenied) {
       const [userFavs, userLeads] = await Promise.all([
-        fetchUserFavoritesDb(profile.id),
+        fetchUserFavoritesDb(resolvedProfile.id),
         fetchLeadsDb(),
       ]);
       if (userFavs.length > 0) setFavorites(userFavs);
       setLeads(userLeads);
 
-      if (profile.role === 'admin') {
+      if (resolvedProfile.role === 'admin') {
         const profiles = await fetchAllProfiles();
         setAllUsers(profiles);
       } else {
@@ -158,13 +171,13 @@ export default function App() {
 
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
-        loadAuthenticatedContext(data.session.user.id);
+        loadAuthenticatedContext(data.session.user);
       }
     });
 
     const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
-        loadAuthenticatedContext(session.user.id);
+        loadAuthenticatedContext(session.user);
         loadAllPublicData();
       } else {
         setCurrentUser(null);
@@ -581,6 +594,7 @@ export default function App() {
             currentUser={currentUser}
             dbConnected={dbConnected}
             schemaMissing={schemaMissing}
+            permissionsMissing={permissionsMissing}
             listings={listings}
             categories={categories}
             settings={settings}
@@ -684,7 +698,10 @@ export default function App() {
       {isAuthModalOpen && (
         <AuthModal
           onClose={() => setIsAuthModalOpen(false)}
-          onAuthSuccess={() => {
+          onAuthSuccess={(authUser) => {
+            if (authUser) {
+              loadAuthenticatedContext(authUser);
+            }
             loadAllPublicData();
             setCurrentView('dashboard');
           }}

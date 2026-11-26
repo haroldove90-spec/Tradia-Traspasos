@@ -50,6 +50,7 @@ interface DashboardViewProps {
   currentUser: UserProfile | null;
   dbConnected: boolean;
   schemaMissing: boolean;
+  permissionsMissing?: boolean;
   listings: TraspasoListing[];
   categories: CategoryItem[];
   settings: SiteSettings;
@@ -95,6 +96,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currentUser,
   dbConnected,
   schemaMissing,
+  permissionsMissing = false,
   listings,
   categories,
   settings,
@@ -337,6 +339,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <strong>SQL Editor</strong> de tu proyecto de Supabase y recarga la página. Mientras tanto se muestran datos locales de respaldo.
             </p>
           </div>
+        </div>
+      )}
+
+      {/* Supabase GRANT permissions alert if tables return 42501 */}
+      {!schemaMissing && permissionsMissing && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">Faltan permisos GRANT en las tablas de Supabase (Error 42501)</div>
+              <p className="mt-1">
+                Tu sesión de administrador está activa, pero Supabase bloqueó la lectura/escritura en <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono">public.*</code>. Copia el SQL de permisos, ejecútalo una vez en <strong>Supabase → SQL Editor</strong> y recarga la página para guardar cambios permanentemente.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const grantSql = `GRANT USAGE ON SCHEMA public TO anon, authenticated;\nGRANT SELECT ON TABLE public.site_settings, public.categories, public.traspasos, public.testimonials, public.faqs, public.guides, public.plans, public.valuation_multipliers TO anon;\nGRANT INSERT ON TABLE public.leads TO anon;\nGRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;\nGRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;\nGRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated;\nGRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;`;
+              navigator.clipboard?.writeText(grantSql);
+              notify('SQL de permisos copiado. Pégalo y ejecútalo en Supabase -> SQL Editor.');
+            }}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl transition-colors"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            Copiar SQL de Permisos
+          </button>
         </div>
       )}
 

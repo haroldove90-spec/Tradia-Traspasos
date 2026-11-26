@@ -12,7 +12,12 @@ import { supabase, isSupabaseConfigured, resolveLoginEmail } from '../lib/supaba
 
 interface AuthModalProps {
   onClose: () => void;
-  onAuthSuccess: () => void;
+  onAuthSuccess: (authUser?: {
+    id: string;
+    email?: string;
+    created_at?: string;
+    user_metadata?: Record<string, any>;
+  }) => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -51,7 +56,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error('Ingresa tu usuario para acceder.');
       }
 
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: resolvedEmail,
         password,
       });
@@ -71,7 +76,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw error;
       }
 
-      onAuthSuccess();
+      onAuthSuccess(data.user ?? undefined);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'No se pudo iniciar sesión.');
