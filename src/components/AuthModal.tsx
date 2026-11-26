@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
-import { X, Lock, Mail, User, Phone, ShieldCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import {
+  X,
+  Lock,
+  Mail,
+  User,
+  Phone,
+  ShieldCheck,
+  AlertCircle,
+  CheckCircle2,
+  AtSign,
+} from 'lucide-react';
+import { supabase, isSupabaseConfigured, resolveLoginEmail } from '../lib/supabase';
 
 interface AuthModalProps {
   onClose: () => void;
@@ -14,7 +24,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   defaultMode = 'login',
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(defaultMode);
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -41,19 +53,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoading(true);
     try {
       if (mode === 'login') {
+        const resolvedEmail = await resolveLoginEmail(identifier);
+        if (!resolvedEmail) {
+          throw new Error('Ingresa tu usuario o correo electrónico.');
+        }
+
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: resolvedEmail,
           password,
         });
-        if (error) throw error;
+        if (error) {
+          if (error.message.toLowerCase().includes('invalid login credentials')) {
+            throw new Error(
+              'Usuario o contraseña incorrectos. Verifica tus datos o asegúrate de haber ejecutado el script SQL actualizado en Supabase.'
+            );
+          }
+          throw error;
+        }
         onAuthSuccess();
         onClose();
       } else {
+        const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: registerEmail.trim(),
           password,
           options: {
             data: {
+              username: cleanUsername || undefined,
               full_name: fullName.trim(),
               phone: phone.trim(),
               role: rolePreference,
@@ -66,9 +92,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           onClose();
         } else {
           setSuccessMsg(
-            'Cuenta creada. Si tu proyecto tiene confirmación de correo activa en Supabase, revisa tu bandeja de entrada para confirmar y luego inicia sesión.'
+            'Cuenta creada correctamente. Si tu proyecto tiene confirmación por correo activa en Supabase, confirma tu correo y luego inicia sesión.'
           );
           setMode('login');
+          setIdentifier(cleanUsername || registerEmail.trim());
         }
       }
     } catch (err: any) {
@@ -86,10 +113,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <ShieldCheck className="w-5 h-5 text-[#F6710C]" />
             <div>
               <h2 className="text-base font-bold">
-                {mode === 'login' ? 'Acceso al Panel' : 'Crear Cuenta'}
+                {mode === 'login' ? 'Acceso al Sistema' : 'Crear Cuenta'}
               </h2>
               <p className="text-[11px] text-gray-400">
-                Autenticación segura con Supabase Auth
+                {mode === 'login'
+                  ? 'Ingresa con tu nombre de usuario o correo'
+                  : 'Registro protegido con Supabase Auth'}
               </p>
             </div>
           </div>
@@ -102,8 +131,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
-          {/* Segmented Mode Switcher */}
+        <div className="p-6 space-y-5 max-h-[85vh] overflow-y-auto">
           <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl border border-gray-200">
             <button
               type="button"
@@ -146,7 +174,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            {mode === 'register' && (
+            {mode === 'login' ? (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Usuario o Correo Electrónico
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="Ej. admin_1 o correo@empresa.com"
+                    className="w-full text-xs border border-gray-300 rounded-lg py-2.5 pl-9 pr-3 focus:border-[#F6710C] focus:outline-none"
+                  />
+                </div>
+              </div>
+            ) : (
               <>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -160,6 +206,40 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="Ej. Roberto García"
+                      className="w-full text-xs border border-gray-300 rounded-lg py-2.5 pl-9 pr-3 focus:border-[#F6710C] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Nombre de Usuario (para acceso rápido)
+                  </label>
+                  <div className="relative">
+                    <AtSign className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_.-]/g, ''))}
+                      placeholder="Ej. roberto_g"
+                      className="w-full text-xs border border-gray-300 rounded-lg py-2.5 pl-9 pr-3 font-mono focus:border-[#F6710C] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Correo electrónico
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                    <input
+                      type="email"
+                      required
+                      value={registerEmail}
+                      onChange={(e) => setRegisterEmail(e.target.value)}
+                      placeholder="correo@tuempresa.com"
                       className="w-full text-xs border border-gray-300 rounded-lg py-2.5 pl-9 pr-3 focus:border-[#F6710C] focus:outline-none"
                     />
                   </div>
@@ -200,23 +280,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Correo electrónico
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@tuempresa.com"
-                  className="w-full text-xs border border-gray-300 rounded-lg py-2.5 pl-9 pr-3 focus:border-[#F6710C] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">
                 Contraseña
               </label>
               <div className="relative">
@@ -225,9 +288,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="password"
                   required
                   minLength={6}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Ingresa tu contraseña"
                   className="w-full text-xs border border-gray-300 rounded-lg py-2.5 pl-9 pr-3 focus:border-[#F6710C] focus:outline-none"
                 />
               </div>
@@ -239,16 +303,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-full py-3 px-4 bg-[#F6710C] hover:bg-[#e06206] disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-md transition-all"
             >
               {loading
-                ? 'Validando...'
+                ? 'Validando acceso...'
                 : mode === 'login'
-                ? 'Entrar al Panel'
+                ? 'Entrar al Sistema'
                 : 'Crear Cuenta'}
             </button>
           </form>
 
-          {mode === 'register' && (
+          {mode === 'login' && (
             <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 text-[11px] text-gray-600 leading-relaxed">
-              <strong>Primer registro:</strong> La primera cuenta registrada después de ejecutar el script SQL en Supabase recibe automáticamente privilegios de <strong>Administrador General</strong>.
+              Puedes acceder con tu <strong>nombre de usuario</strong> o con tu <strong>correo registrado</strong>. Los roles se gestionan desde el Panel Admin o en Supabase (<code className="font-mono">profiles.role</code>).
             </div>
           )}
         </div>

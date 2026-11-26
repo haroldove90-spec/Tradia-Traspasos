@@ -699,38 +699,27 @@ export const AdminListingEditorModal: React.FC<AdminListingEditorModalProps> = (
             </div>
           </div>
 
-          {/* Images Manager */}
+          {/* Images Manager - Direct Upload to Supabase Storage */}
           <div className="space-y-3 pt-4 border-t border-gray-100">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5 text-[#F6710C]" /> 6. Galería de Imágenes
+              <ImageIcon className="w-3.5 h-3.5 text-[#F6710C]" /> 6. Galería de Fotografías (Supabase Storage)
             </h3>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <label className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0F1014] hover:bg-[#F6710C] text-white text-xs font-bold rounded-lg cursor-pointer transition-colors shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-                {uploading ? 'Subiendo...' : 'Subir Foto a Supabase'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleUploadFile}
-                  className="hidden"
-                  disabled={uploading}
-                />
-              </label>
+            <label className="w-full border-2 border-dashed border-gray-300 hover:border-[#F6710C] rounded-xl p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer bg-gray-50/70 transition-colors">
+              <Upload className="w-5 h-5 text-[#F6710C]" />
+              <span className="text-xs font-bold text-[#0F1014]">
+                {uploading ? 'Subiendo fotografía a Supabase Storage...' : 'Haz clic para subir fotografías desde tu equipo'}
+              </span>
+              <span className="text-[11px] text-gray-500">
+                JPG, PNG o WebP (máx. 5 MB por foto). Se guardan directamente en tu servidor Supabase.
+              </span>
               <input
-                type="text"
-                placeholder="O pega URL directa (https://...)"
-                value={newImageUrl}
-                onChange={(e) => setNewImageUrl(e.target.value)}
-                className="flex-1 text-xs border border-gray-300 rounded-lg p-2"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleUploadFile}
+                className="hidden"
+                disabled={uploading}
               />
-              <button
-                type="button"
-                onClick={handleAddImageUrl}
-                className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold rounded-lg shrink-0"
-              >
-                Añadir URL
-              </button>
-            </div>
+            </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {images.map((img, i) => (
                 <div key={i} className="relative aspect-[4/3] rounded-lg overflow-hidden border border-gray-200 group">

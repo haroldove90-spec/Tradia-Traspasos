@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ShieldCheck, MapPin, Phone, Mail, Calculator } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ShieldCheck, MapPin, Phone, Mail, Calculator, ExternalLink } from 'lucide-react';
 import { CategoryItem, SiteSettings } from '../types/traspaso';
+import { sanitizeUrl } from '../lib/supabase';
 
 interface FooterProps {
   settings: SiteSettings;
@@ -20,13 +21,25 @@ export const Footer: React.FC<FooterProps> = ({
   onSelectCategory,
 }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [settings.logoUrl]);
+
   const activeCategories = categories.filter((c) => c.active).slice(0, 6);
+  const activePhones = (settings.contactPhones || []).filter((p) => p.active && p.number.trim());
+  const activeEmails = (settings.contactEmails || []).filter((e) => e.active && e.email.trim());
+  const activeSocials = (settings.socialLinks || []).filter((s) => s.active && s.url.trim());
+  const activeLinks = (settings.contactLinks || []).filter((l) => l.active && l.url.trim());
 
   return (
-    <footer className="bg-[#0F1014] text-white border-t border-white/10 pt-16 pb-12">
+    <footer
+      className="text-white border-t border-white/10 pt-16 pb-12"
+      style={{ backgroundColor: settings.primaryColor || '#0F1014' }}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 pb-12 border-b border-white/10">
-          {/* Col 1: Brand & Bio */}
+          {/* Col 1: Brand & Contact */}
           <div className="lg:col-span-2 space-y-4">
             <div className="flex items-center gap-3">
               {!imgError && settings.logoUrl ? (
@@ -39,7 +52,10 @@ export const Footer: React.FC<FooterProps> = ({
                 />
               ) : (
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded bg-[#F6710C] flex items-center justify-center font-bold text-white text-base">
+                  <div
+                    className="w-8 h-8 rounded flex items-center justify-center font-bold text-white text-base"
+                    style={{ backgroundColor: settings.accentColor || '#F6710C' }}
+                  >
                     {settings.brandName.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-lg font-bold tracking-tight text-white">
@@ -58,20 +74,57 @@ export const Footer: React.FC<FooterProps> = ({
               <span>Procesos auditados y contratos tipo notariados</span>
             </div>
 
-            <div className="pt-2 text-xs text-gray-400 space-y-1">
+            <div className="pt-2 text-xs text-gray-400 space-y-1.5">
               <div className="flex items-center gap-2">
-                <MapPin className="w-3.5 h-3.5 text-[#F6710C]" />
+                <MapPin className="w-3.5 h-3.5 text-[#F6710C] shrink-0" />
                 <span>{settings.officeAddress}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-[#F6710C]" />
-                <span>Atención: {settings.contactPhone}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-[#F6710C]" />
-                <span>{settings.contactEmail}</span>
-              </div>
+              {activePhones.length > 0 ? (
+                activePhones.map((ph) => (
+                  <div key={ph.id} className="flex items-center gap-2">
+                    <Phone className="w-3.5 h-3.5 text-[#F6710C] shrink-0" />
+                    <span>
+                      {ph.label}: {ph.number}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-[#F6710C] shrink-0" />
+                  <span>Atención: {settings.contactPhone}</span>
+                </div>
+              )}
+
+              {activeEmails.length > 0 ? (
+                activeEmails.map((em) => (
+                  <div key={em.id} className="flex items-center gap-2">
+                    <Mail className="w-3.5 h-3.5 text-[#F6710C] shrink-0" />
+                    <span>{em.email}</span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Mail className="w-3.5 h-3.5 text-[#F6710C] shrink-0" />
+                  <span>{settings.contactEmail}</span>
+                </div>
+              )}
             </div>
+
+            {activeSocials.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {activeSocials.map((soc) => (
+                  <a
+                    key={soc.id}
+                    href={sanitizeUrl(soc.url, '#')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-[#F6710C] text-[11px] font-semibold text-gray-200 hover:text-white transition-colors"
+                  >
+                    {soc.label}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Col 2: Giros Populares */}
@@ -96,7 +149,7 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 3: Principales Estados */}
+          {/* Col 3: Principales Estados & Enlaces */}
           <div>
             <h4 className="text-xs font-bold tracking-wide text-[#F6710C] mb-3">
               Traspasos por Estado
@@ -122,16 +175,19 @@ export const Footer: React.FC<FooterProps> = ({
                   Querétaro (Juriquilla / Centro)
                 </button>
               </li>
-              <li>
-                <button onClick={() => onNavigate('catalog')} className="hover:text-[#F6710C] transition-colors">
-                  Puebla (Angelópolis / Cholula)
-                </button>
-              </li>
-              <li>
-                <button onClick={() => onNavigate('catalog')} className="hover:text-[#F6710C] transition-colors">
-                  Quintana Roo (Cancún / Playa del Carmen)
-                </button>
-              </li>
+              {activeLinks.map((lk) => (
+                <li key={lk.id}>
+                  <a
+                    href={sanitizeUrl(lk.url, '#')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#F6710C] transition-colors inline-flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3 h-3 text-[#F6710C]" />
+                    {lk.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
 

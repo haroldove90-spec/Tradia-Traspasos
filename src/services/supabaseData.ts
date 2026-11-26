@@ -4,6 +4,7 @@ import {
   CategoryItem,
   FaqItem,
   GuideItem,
+  HeroSlide,
   LeadStatus,
   PublishPlan,
   SiteSettings,
@@ -143,6 +144,23 @@ function mapListingToDb(listing: TraspasoListing) {
 
 function mapSettingsFromDb(row: any): SiteSettings {
   if (!row) return DEFAULT_SITE_SETTINGS;
+
+  const rawSlides: HeroSlide[] =
+    Array.isArray(row.hero_slides) && row.hero_slides.length > 0
+      ? row.hero_slides.map((s: any, idx: number) => ({
+          id: s.id || `slide-${idx + 1}`,
+          imageUrl: sanitizeUrl(s.imageUrl, DEFAULT_SITE_SETTINGS.heroImageUrl),
+          badge: s.badge || '',
+          title: s.title || '',
+          subtitle: s.subtitle || '',
+          buttonText: s.buttonText || 'Ver más',
+          buttonAction: s.buttonAction || 'catalog',
+          active: s.active !== false,
+        }))
+      : DEFAULT_SITE_SETTINGS.heroSlides;
+
+  const vis = row.section_visibility && typeof row.section_visibility === 'object' ? row.section_visibility : {};
+
   return {
     id: 1,
     brandName: row.brand_name || DEFAULT_SITE_SETTINGS.brandName,
@@ -153,6 +171,7 @@ function mapSettingsFromDb(row: any): SiteSettings {
     whatsappNumber: row.whatsapp_number || DEFAULT_SITE_SETTINGS.whatsappNumber,
     contactEmail: row.contact_email || DEFAULT_SITE_SETTINGS.contactEmail,
     officeAddress: row.office_address || DEFAULT_SITE_SETTINGS.officeAddress,
+    officeHours: row.office_hours || DEFAULT_SITE_SETTINGS.officeHours,
     footerBio: row.footer_bio || DEFAULT_SITE_SETTINGS.footerBio,
     footerDisclaimer: row.footer_disclaimer || DEFAULT_SITE_SETTINGS.footerDisclaimer,
     heroBadge: row.hero_badge || DEFAULT_SITE_SETTINGS.heroBadge,
@@ -162,23 +181,54 @@ function mapSettingsFromDb(row: any): SiteSettings {
     heroTitleLine2: row.hero_title_line2 || DEFAULT_SITE_SETTINGS.heroTitleLine2,
     heroSubtitle: row.hero_subtitle || DEFAULT_SITE_SETTINGS.heroSubtitle,
     heroImageUrl: sanitizeUrl(row.hero_image_url, DEFAULT_SITE_SETTINGS.heroImageUrl),
+    heroUseSlider: row.hero_use_slider !== undefined ? Boolean(row.hero_use_slider) : DEFAULT_SITE_SETTINGS.heroUseSlider,
+    heroSlides: rawSlides,
     heroTrustPoints:
       Array.isArray(row.hero_trust_points) && row.hero_trust_points.length > 0
         ? row.hero_trust_points
         : DEFAULT_SITE_SETTINGS.heroTrustPoints,
+    sectionVisibility: {
+      ...DEFAULT_SITE_SETTINGS.sectionVisibility,
+      ...vis,
+    },
+    contactPhones:
+      Array.isArray(row.contact_phones) && row.contact_phones.length > 0
+        ? row.contact_phones
+        : DEFAULT_SITE_SETTINGS.contactPhones,
+    contactEmails:
+      Array.isArray(row.contact_emails) && row.contact_emails.length > 0
+        ? row.contact_emails
+        : DEFAULT_SITE_SETTINGS.contactEmails,
+    contactLinks:
+      Array.isArray(row.contact_links) && row.contact_links.length > 0
+        ? row.contact_links.map((l: any) => ({ ...l, url: sanitizeUrl(l.url, '#') }))
+        : DEFAULT_SITE_SETTINGS.contactLinks,
+    socialLinks:
+      Array.isArray(row.social_links) && row.social_links.length > 0
+        ? row.social_links.map((s: any) => ({ ...s, url: sanitizeUrl(s.url, '#') }))
+        : DEFAULT_SITE_SETTINGS.socialLinks,
+    whatsappWidget:
+      row.whatsapp_widget && typeof row.whatsapp_widget === 'object' && 'phone' in row.whatsapp_widget
+        ? {
+            enabled: row.whatsapp_widget.enabled !== false,
+            phone: String(row.whatsapp_widget.phone || DEFAULT_SITE_SETTINGS.whatsappWidget.phone),
+            message: String(row.whatsapp_widget.message || DEFAULT_SITE_SETTINGS.whatsappWidget.message),
+            label: String(row.whatsapp_widget.label || DEFAULT_SITE_SETTINGS.whatsappWidget.label),
+          }
+        : DEFAULT_SITE_SETTINGS.whatsappWidget,
     howItWorksBadge: row.how_it_works_badge || DEFAULT_SITE_SETTINGS.howItWorksBadge,
     howItWorksTitle: row.how_it_works_title || DEFAULT_SITE_SETTINGS.howItWorksTitle,
     howItWorksSubtitle: row.how_it_works_subtitle || DEFAULT_SITE_SETTINGS.howItWorksSubtitle,
     howItWorksSteps:
       Array.isArray(row.how_it_works_steps) && row.how_it_works_steps.length > 0
-        ? row.how_it_works_steps
+        ? row.how_it_works_steps.map((st: any) => ({ ...st, active: st.active !== false }))
         : DEFAULT_SITE_SETTINGS.howItWorksSteps,
     howItWorksBannerTitle: row.how_it_works_banner_title || DEFAULT_SITE_SETTINGS.howItWorksBannerTitle,
     howItWorksBannerDesc: row.how_it_works_banner_desc || DEFAULT_SITE_SETTINGS.howItWorksBannerDesc,
     dualCta: row.dual_cta && row.dual_cta.buyerTitle ? row.dual_cta : DEFAULT_SITE_SETTINGS.dualCta,
     platformMetrics:
       Array.isArray(row.platform_metrics) && row.platform_metrics.length > 0
-        ? row.platform_metrics
+        ? row.platform_metrics.map((m: any) => ({ ...m, active: m.active !== false }))
         : DEFAULT_SITE_SETTINGS.platformMetrics,
     privacyPolicy: row.privacy_policy || DEFAULT_SITE_SETTINGS.privacyPolicy,
     termsOfService: row.terms_of_service || DEFAULT_SITE_SETTINGS.termsOfService,
@@ -196,6 +246,7 @@ function mapSettingsToDb(s: SiteSettings) {
     whatsapp_number: s.whatsappNumber,
     contact_email: s.contactEmail,
     office_address: s.officeAddress,
+    office_hours: s.officeHours,
     footer_bio: s.footerBio,
     footer_disclaimer: s.footerDisclaimer,
     hero_badge: s.heroBadge,
@@ -205,7 +256,18 @@ function mapSettingsToDb(s: SiteSettings) {
     hero_title_line2: s.heroTitleLine2,
     hero_subtitle: s.heroSubtitle,
     hero_image_url: sanitizeUrl(s.heroImageUrl, DEFAULT_SITE_SETTINGS.heroImageUrl),
+    hero_use_slider: s.heroUseSlider,
+    hero_slides: s.heroSlides.map((sl) => ({
+      ...sl,
+      imageUrl: sanitizeUrl(sl.imageUrl, DEFAULT_SITE_SETTINGS.heroImageUrl),
+    })),
     hero_trust_points: s.heroTrustPoints,
+    section_visibility: s.sectionVisibility,
+    contact_phones: s.contactPhones,
+    contact_emails: s.contactEmails,
+    contact_links: s.contactLinks.map((l) => ({ ...l, url: sanitizeUrl(l.url, '') })),
+    social_links: s.socialLinks.map((soc) => ({ ...soc, url: sanitizeUrl(soc.url, '') })),
+    whatsapp_widget: s.whatsappWidget,
     how_it_works_badge: s.howItWorksBadge,
     how_it_works_title: s.howItWorksTitle,
     how_it_works_subtitle: s.howItWorksSubtitle,
@@ -260,8 +322,7 @@ export async function fetchInitialAppData(): Promise<AppDataBundle> {
       supabase.from('valuation_multipliers').select('*'),
     ]);
 
-    const firstErr =
-      settingsRes.error || listingsRes.error || categoriesRes.error;
+    const firstErr = settingsRes.error || listingsRes.error || categoriesRes.error;
 
     if (firstErr) {
       const msg = firstErr.message || '';
@@ -367,6 +428,20 @@ export async function fetchInitialAppData(): Promise<AppDataBundle> {
 
 // ---------- Profile & Users ----------
 
+function mapProfileFromDb(data: any): UserProfile {
+  return {
+    id: data.id,
+    email: data.email,
+    username: data.username || '',
+    fullName: data.full_name || '',
+    phone: data.phone || '',
+    avatarUrl: sanitizeUrl(data.avatar_url, ''),
+    bio: data.bio || '',
+    role: data.role as UserRole,
+    createdAt: data.created_at,
+  };
+}
+
 export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
@@ -376,14 +451,48 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
     .maybeSingle();
 
   if (error || !data) return null;
-  return {
-    id: data.id,
-    email: data.email,
-    fullName: data.full_name || '',
-    phone: data.phone || '',
-    role: data.role as UserRole,
-    createdAt: data.created_at,
+  return mapProfileFromDb(data);
+}
+
+export async function updateOwnProfileDb(
+  userId: string,
+  updates: {
+    fullName: string;
+    username?: string;
+    phone: string;
+    bio?: string;
+    avatarUrl?: string;
+  }
+): Promise<UserProfile> {
+  if (!supabase) throw new Error('Supabase no configurado');
+  const cleanUsername = updates.username
+    ? updates.username.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '')
+    : null;
+
+  const payload: Record<string, unknown> = {
+    full_name: updates.fullName.trim(),
+    phone: updates.phone.trim(),
+    bio: (updates.bio || '').trim(),
+    avatar_url: sanitizeUrl(updates.avatarUrl, ''),
   };
+  if (cleanUsername) {
+    payload.username = cleanUsername;
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(payload)
+    .eq('id', userId)
+    .select()
+    .single();
+  if (error) throw error;
+  return mapProfileFromDb(data);
+}
+
+export async function updateOwnPasswordDb(newPassword: string) {
+  if (!supabase) throw new Error('Supabase no configurado');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw error;
 }
 
 export async function fetchAllProfiles(): Promise<UserProfile[]> {
@@ -394,14 +503,7 @@ export async function fetchAllProfiles(): Promise<UserProfile[]> {
     .order('created_at', { ascending: false });
 
   if (error || !data) return [];
-  return data.map((p: any) => ({
-    id: p.id,
-    email: p.email,
-    fullName: p.full_name || '',
-    phone: p.phone || '',
-    role: p.role as UserRole,
-    createdAt: p.created_at,
-  }));
+  return data.map(mapProfileFromDb);
 }
 
 export async function updateUserRoleDb(profileId: string, role: UserRole) {

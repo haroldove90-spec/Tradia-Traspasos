@@ -1,7 +1,16 @@
-import React, { useState } from 'react';
-import { Search, MapPin, Building2, CheckCircle2, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  Search,
+  MapPin,
+  Building2,
+  CheckCircle2,
+  ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+} from 'lucide-react';
 import { MEXICAN_STATES } from '../data/mockTraspasos';
-import { CategoryItem, SiteSettings } from '../types/traspaso';
+import { CategoryItem, HeroSlide, SiteSettings } from '../types/traspaso';
 
 interface HeroSectionProps {
   settings: SiteSettings;
@@ -10,6 +19,7 @@ interface HeroSectionProps {
   onSearch: (params: { keyword: string; category: string; state: string }) => void;
   onSelectCategory: (categoryId: string) => void;
   selectedCategory: string;
+  onSlideAction?: (action: HeroSlide['buttonAction']) => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -19,56 +29,151 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onSearch,
   onSelectCategory,
   selectedCategory,
+  onSlideAction,
 }) => {
   const [keyword, setKeyword] = useState('');
   const [category, setCategory] = useState('');
   const [state, setState] = useState('');
+  const [slideIdx, setSlideIdx] = useState(0);
 
   const activeCategories = categories.filter((c) => c.active);
+  const activeSlides = (settings.heroSlides || []).filter((s) => s.active);
+  const useSlider = settings.heroUseSlider && activeSlides.length > 0;
+  const currentSlide = useSlider ? activeSlides[slideIdx % activeSlides.length] : null;
+
+  useEffect(() => {
+    if (!useSlider || activeSlides.length <= 1) return;
+    const timer = setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % activeSlides.length);
+    }, 6500);
+    return () => clearInterval(timer);
+  }, [useSlider, activeSlides.length]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSearch({ keyword, category, state });
   };
 
+  const bgImage = currentSlide?.imageUrl || settings.heroImageUrl;
+  const showQuickCategories = settings.sectionVisibility?.showQuickCategories !== false;
+
   return (
-    <div className="relative bg-[#0F1014] text-white overflow-hidden">
-      {/* Background with dynamic CMS photography and darkening scrim */}
+    <div
+      className="relative text-white overflow-hidden"
+      style={{ backgroundColor: settings.primaryColor || '#0F1014' }}
+    >
+      {/* Background with dynamic CMS photography / slider and darkening scrim */}
       <div className="absolute inset-0 z-0">
         <img
-          src={settings.heroImageUrl}
-          alt={settings.brandName}
+          src={bgImage}
+          alt={currentSlide?.title || settings.brandName}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-center opacity-30 mix-blend-luminosity filter contrast-125"
+          className="w-full h-full object-cover object-center opacity-35 transition-opacity duration-700"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F1014] via-[#0F1014]/80 to-[#0F1014]/60" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(to top, ${settings.primaryColor || '#0F1014'}, ${settings.primaryColor || '#0F1014'}cc, ${settings.primaryColor || '#0F1014'}99)`,
+          }}
+        />
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 md:pt-20 md:pb-24">
-        {/* Editorial Trust Kicker */}
-        <div className="flex items-center gap-2 text-xs text-gray-300 mb-4 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#F6710C] tracking-wide">
-            <ShieldCheck className="w-4 h-4" />
-            {settings.heroBadge}
-          </span>
-          {settings.heroSubBadge && (
-            <>
-              <span aria-hidden="true" className="text-gray-500">·</span>
-              <span className="text-gray-400">{settings.heroSubBadge}</span>
-            </>
+        {/* Editorial Trust Kicker + Slider Controls */}
+        <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
+          <div className="flex items-center gap-2 text-xs text-gray-300 flex-wrap">
+            <span
+              className="inline-flex items-center gap-1.5 font-semibold tracking-wide"
+              style={{ color: settings.accentColor || '#F6710C' }}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {currentSlide?.badge || settings.heroBadge}
+            </span>
+            {settings.heroSubBadge && (
+              <>
+                <span aria-hidden="true" className="text-gray-500">·</span>
+                <span className="text-gray-400">{settings.heroSubBadge}</span>
+              </>
+            )}
+          </div>
+
+          {useSlider && activeSlides.length > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSlideIdx((prev) => (prev - 1 + activeSlides.length) % activeSlides.length)
+                }
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                aria-label="Diapositiva anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <div className="flex items-center gap-1.5">
+                {activeSlides.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSlideIdx(idx)}
+                    aria-label={`Ir a diapositiva ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === slideIdx % activeSlides.length
+                        ? 'w-6 bg-[#F6710C]'
+                        : 'w-2 bg-white/30 hover:bg-white/60'
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSlideIdx((prev) => (prev + 1) % activeSlides.length)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                aria-label="Siguiente diapositiva"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           )}
         </div>
 
         {/* Hero Main Heading & Subtitle */}
         <div className="max-w-3xl mb-8">
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15] text-balance">
-            {settings.heroTitleLine1} <br />
-            <span className="text-[#F6710C]">{settings.heroTitleHighlight}</span>{' '}
-            {settings.heroTitleLine2}
-          </h1>
-          <p className="mt-4 text-base sm:text-lg text-gray-300 leading-relaxed max-w-2xl">
-            {settings.heroSubtitle}
-          </p>
+          {currentSlide ? (
+            <>
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15] text-balance">
+                {currentSlide.title}
+              </h1>
+              <p className="mt-4 text-base sm:text-lg text-gray-300 leading-relaxed max-w-2xl">
+                {currentSlide.subtitle}
+              </p>
+              {currentSlide.buttonText && onSlideAction && (
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    onClick={() => onSlideAction(currentSlide.buttonAction)}
+                    style={{ backgroundColor: settings.accentColor || '#F6710C' }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-white text-xs sm:text-sm font-bold rounded-xl shadow-lg hover:opacity-90 transition-all"
+                  >
+                    <span>{currentSlide.buttonText}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15] text-balance">
+                {settings.heroTitleLine1} <br />
+                <span style={{ color: settings.accentColor || '#F6710C' }}>
+                  {settings.heroTitleHighlight}
+                </span>{' '}
+                {settings.heroTitleLine2}
+              </h1>
+              <p className="mt-4 text-base sm:text-lg text-gray-300 leading-relaxed max-w-2xl">
+                {settings.heroSubtitle}
+              </p>
+            </>
+          )}
         </div>
 
         {/* Main Search Bar Form */}
@@ -120,7 +225,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div className="md:col-span-2">
               <button
                 type="submit"
-                className="w-full flex items-center justify-center gap-2 bg-[#F6710C] hover:bg-[#e06206] active:scale-[0.98] text-white font-semibold py-3 px-4 rounded-xl shadow-md transition-all text-sm whitespace-nowrap"
+                style={{ backgroundColor: settings.accentColor || '#F6710C' }}
+                className="w-full flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] text-white font-semibold py-3 px-4 rounded-xl shadow-md transition-all text-sm whitespace-nowrap"
               >
                 <Search className="w-4 h-4" />
                 Buscar
@@ -130,55 +236,62 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
 
         {/* Quick Access Popular Giros */}
-        <div className="mt-8">
-          <div className="text-xs font-semibold text-gray-400 mb-3">
-            Giros Populares con Alta Demanda:
+        {showQuickCategories && (
+          <div className="mt-8">
+            <div className="text-xs font-semibold text-gray-400 mb-3">
+              Giros Populares con Alta Demanda:
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => onSelectCategory('all')}
+                className={`text-xs font-medium px-3.5 py-1.5 rounded-lg transition-all whitespace-nowrap ${
+                  selectedCategory === 'all'
+                    ? 'bg-[#F6710C] text-white shadow-sm font-semibold'
+                    : 'bg-white/10 hover:bg-white/20 text-gray-200 border border-white/5'
+                }`}
+              >
+                Todos los giros
+              </button>
+              {activeCategories.map((cat) => {
+                const isSelected = selectedCategory === cat.id;
+                const count = listingCountsByCategory[cat.id] || 0;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => onSelectCategory(cat.id)}
+                    className={`text-xs font-medium px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                      isSelected
+                        ? 'bg-[#F6710C] text-white shadow-sm font-semibold'
+                        : 'bg-white/10 hover:bg-white/20 text-gray-200 border border-white/5'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    {count > 0 && (
+                      <span className={`text-[10px] ${isSelected ? 'text-white/80' : 'text-gray-400'}`}>
+                        ({count})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => onSelectCategory('all')}
-              className={`text-xs font-medium px-3.5 py-1.5 rounded-lg transition-all whitespace-nowrap ${
-                selectedCategory === 'all'
-                  ? 'bg-[#F6710C] text-white shadow-sm font-semibold'
-                  : 'bg-white/10 hover:bg-white/20 text-gray-200 border border-white/5'
-              }`}
-            >
-              Todos los giros
-            </button>
-            {activeCategories.map((cat) => {
-              const isSelected = selectedCategory === cat.id;
-              const count = listingCountsByCategory[cat.id] || 0;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => onSelectCategory(cat.id)}
-                  className={`text-xs font-medium px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                    isSelected
-                      ? 'bg-[#F6710C] text-white shadow-sm font-semibold'
-                      : 'bg-white/10 hover:bg-white/20 text-gray-200 border border-white/5'
-                  }`}
-                >
-                  <span>{cat.label}</span>
-                  {count > 0 && (
-                    <span className={`text-[10px] ${isSelected ? 'text-white/80' : 'text-gray-400'}`}>
-                      ({count})
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        )}
 
         {/* Micro Trust Strip below Search */}
-        <div className="mt-10 pt-6 border-t border-white/10 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs text-gray-300">
-          {settings.heroTrustPoints.map((pt, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#F6710C] shrink-0" />
-              <span>{pt}</span>
-            </div>
-          ))}
-        </div>
+        {settings.heroTrustPoints.length > 0 && (
+          <div className="mt-10 pt-6 border-t border-white/10 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs text-gray-300">
+            {settings.heroTrustPoints.map((pt, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <CheckCircle2
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: settings.accentColor || '#F6710C' }}
+                />
+                <span>{pt}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

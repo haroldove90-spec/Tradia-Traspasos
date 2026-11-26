@@ -1,13 +1,15 @@
 -- ============================================================================
--- TRASPASA MÉXICO - ESQUEMA SQL COMPLETO PARA SUPABASE (PostgreSQL + RLS)
+-- TRASPASA MÉXICO - ESQUEMA SQL COMPLETO Y ACTUALIZADO PARA SUPABASE
 -- Proyecto: tradia@appdesign.appdesignproyectos.com's Project (krwrevgvwlptzujjrgms)
+-- Incluye: Auth + Credenciales (haroldo90 / admin_1) + Perfil con Avatar +
+--          CMS Total + Slider + Interruptores de Secciones + Contacto/Redes +
+--          Botón Flotante WhatsApp + Catálogo + CRM + RLS + Storage
 -- Ejecuta este archivo completo en Supabase -> SQL Editor -> New Query -> Run
 -- ============================================================================
 
--- 1. EXTENSIONES
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 2. FUNCIÓN GENÉRICA PARA ACTUALIZAR updated_at
+-- 1. FUNCIÓN GENÉRICA PARA ACTUALIZAR updated_at
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -19,17 +21,25 @@ END;
 $$;
 
 -- ============================================================================
--- 3. TABLA DE PERFILES Y ROLES (RBAC)
+-- 2. TABLA DE PERFILES, AVATAR Y ROLES (RBAC)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT UNIQUE NOT NULL,
+  username TEXT UNIQUE,
   full_name TEXT NOT NULL DEFAULT '',
   phone TEXT NOT NULL DEFAULT '',
+  avatar_url TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'comprador' CHECK (role IN ('comprador', 'vendedor', 'broker', 'admin')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Migración segura si la tabla ya existía
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS username TEXT UNIQUE;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
 
 DROP TRIGGER IF EXISTS trg_profiles_updated_at ON public.profiles;
 CREATE TRIGGER trg_profiles_updated_at
@@ -52,8 +62,24 @@ AS $$
   );
 $$;
 
--- Trigger automático al registrarse un usuario en Supabase Auth:
--- El PRIMER usuario en registrarse se convierte automáticamente en 'admin'.
+-- Resolver correo a partir de Usuario o Correo para Login flexible
+CREATE OR REPLACE FUNCTION public.resolve_login_email(p_identifier TEXT)
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT email
+  FROM public.profiles
+  WHERE lower(username) = lower(trim(p_identifier))
+     OR lower(email) = lower(trim(p_identifier))
+  LIMIT 1;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated;
+
+-- Trigger automático al registrarse un usuario en Supabase Auth
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -63,6 +89,7 @@ AS $$
 DECLARE
   v_user_count INTEGER;
   v_assigned_role TEXT;
+  v_username TEXT;
 BEGIN
   SELECT COUNT(*) INTO v_user_count FROM public.profiles;
   IF v_user_count = 0 THEN
@@ -74,12 +101,20 @@ BEGIN
     END IF;
   END IF;
 
-  INSERT INTO public.profiles (id, email, full_name, phone, role)
+  v_username := NULLIF(
+    lower(regexp_replace(COALESCE(NEW.raw_user_meta_data->>'username', ''), '[^a-zA-Z0-9_.-]', '', 'g')),
+    ''
+  );
+
+  INSERT INTO public.profiles (id, email, username, full_name, phone, avatar_url, bio, role)
   VALUES (
     NEW.id,
     COALESCE(NEW.email, ''),
+    v_username,
     COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
     COALESCE(NEW.raw_user_meta_data->>'phone', ''),
+    COALESCE(NEW.raw_user_meta_data->>'avatar_url', ''),
+    COALESCE(NEW.raw_user_meta_data->>'bio', ''),
     v_assigned_role
   )
   ON CONFLICT (id) DO NOTHING;
@@ -94,7 +129,7 @@ CREATE TRIGGER on_auth_user_created
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 -- ============================================================================
--- 4. CONFIGURACIÓN GENERAL Y CMS DEL SITIO WEB (SINGLETON id = 1)
+-- 3. CONFIGURACIÓN GENERAL Y CMS DEL SITIO WEB (SINGLETON id = 1)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.site_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -106,6 +141,7 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   whatsapp_number TEXT NOT NULL DEFAULT '525541829033',
   contact_email TEXT NOT NULL DEFAULT 'contacto@traspasa.com.mx',
   office_address TEXT NOT NULL DEFAULT 'Paseo de la Reforma 483, Cuauhtémoc, CDMX',
+  office_hours TEXT NOT NULL DEFAULT 'Lunes a Viernes 9:00 - 19:00 hrs',
   footer_bio TEXT NOT NULL DEFAULT '',
   footer_disclaimer TEXT NOT NULL DEFAULT '',
   hero_badge TEXT NOT NULL DEFAULT 'Traspaso Comercial Seguro en México',
@@ -115,7 +151,15 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   hero_title_line2 TEXT NOT NULL DEFAULT 'con Flujo Comprobado',
   hero_subtitle TEXT NOT NULL DEFAULT '',
   hero_image_url TEXT NOT NULL DEFAULT '/src/assets/images/hero_traspasos_mexico_1794418591574.jpg',
+  hero_use_slider BOOLEAN NOT NULL DEFAULT TRUE,
+  hero_slides JSONB NOT NULL DEFAULT '[]'::jsonb,
   hero_trust_points JSONB NOT NULL DEFAULT '[]'::jsonb,
+  section_visibility JSONB NOT NULL DEFAULT '{}'::jsonb,
+  contact_phones JSONB NOT NULL DEFAULT '[]'::jsonb,
+  contact_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+  contact_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+  social_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+  whatsapp_widget JSONB NOT NULL DEFAULT '{}'::jsonb,
   how_it_works_badge TEXT NOT NULL DEFAULT 'Garantía de Transparencia Jurídica',
   how_it_works_title TEXT NOT NULL DEFAULT 'Cómo Funciona el Traspaso Seguro',
   how_it_works_subtitle TEXT NOT NULL DEFAULT '',
@@ -129,13 +173,24 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Migración segura si site_settings ya existía
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS office_hours TEXT NOT NULL DEFAULT 'Lunes a Viernes 9:00 - 19:00 hrs';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS hero_use_slider BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS hero_slides JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS section_visibility JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS contact_phones JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS contact_emails JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS contact_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS social_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS whatsapp_widget JSONB NOT NULL DEFAULT '{}'::jsonb;
+
 DROP TRIGGER IF EXISTS trg_site_settings_updated_at ON public.site_settings;
 CREATE TRIGGER trg_site_settings_updated_at
   BEFORE UPDATE ON public.site_settings
   FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
 -- ============================================================================
--- 5. CATEGORÍAS / GIROS COMERCIALES
+-- 4. CATEGORÍAS / GIROS COMERCIALES
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.categories (
   id TEXT PRIMARY KEY,
@@ -147,7 +202,7 @@ CREATE TABLE IF NOT EXISTS public.categories (
 );
 
 -- ============================================================================
--- 6. CATÁLOGO DE TRASPASOS DE NEGOCIOS
+-- 5. CATÁLOGO DE TRASPASOS DE NEGOCIOS
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.traspasos (
   id TEXT PRIMARY KEY,
@@ -204,7 +259,7 @@ CREATE TRIGGER trg_traspasos_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
 -- ============================================================================
--- 7. PROSPECTOS / LEADS (CRM)
+-- 6. PROSPECTOS / LEADS (CRM)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.leads (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -229,7 +284,6 @@ CREATE TRIGGER trg_leads_updated_at
   BEFORE UPDATE ON public.leads
   FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
--- Trigger para incrementar contador de leads en traspasos automáticamente
 CREATE OR REPLACE FUNCTION public.increment_listing_leads_count()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -250,7 +304,7 @@ CREATE TRIGGER trg_leads_increment_count
   FOR EACH ROW EXECUTE FUNCTION public.increment_listing_leads_count();
 
 -- ============================================================================
--- 8. TESTIMONIOS, FAQ, GUÍAS, PLANES, VALUADOR Y FAVORITOS
+-- 7. TESTIMONIOS, FAQ, GUÍAS, PLANES, VALUADOR Y FAVORITOS
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.testimonials (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -312,7 +366,7 @@ CREATE TABLE IF NOT EXISTS public.favorites (
 );
 
 -- ============================================================================
--- 9. ROW LEVEL SECURITY (RLS) - POLÍTICAS DE SEGURIDAD ESTRICTAS
+-- 8. ROW LEVEL SECURITY (RLS) - POLÍTICAS DE SEGURIDAD ESTRICTAS
 -- ============================================================================
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
@@ -326,7 +380,7 @@ ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.valuation_multipliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.favorites ENABLE ROW LEVEL SECURITY;
 
--- --- PROFILES ---
+-- PROFILES
 DROP POLICY IF EXISTS "profiles_select_own_or_admin" ON public.profiles;
 CREATE POLICY "profiles_select_own_or_admin" ON public.profiles
   FOR SELECT USING (auth.uid() = id OR public.is_admin());
@@ -343,25 +397,21 @@ DROP POLICY IF EXISTS "profiles_admin_all" ON public.profiles;
 CREATE POLICY "profiles_admin_all" ON public.profiles
   FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- --- SITE SETTINGS ---
+-- SITE SETTINGS
 DROP POLICY IF EXISTS "site_settings_public_read" ON public.site_settings;
-CREATE POLICY "site_settings_public_read" ON public.site_settings
-  FOR SELECT USING (TRUE);
-
+CREATE POLICY "site_settings_public_read" ON public.site_settings FOR SELECT USING (TRUE);
 DROP POLICY IF EXISTS "site_settings_admin_write" ON public.site_settings;
 CREATE POLICY "site_settings_admin_write" ON public.site_settings
   FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- --- CATEGORIES ---
+-- CATEGORIES
 DROP POLICY IF EXISTS "categories_public_read" ON public.categories;
-CREATE POLICY "categories_public_read" ON public.categories
-  FOR SELECT USING (TRUE);
-
+CREATE POLICY "categories_public_read" ON public.categories FOR SELECT USING (TRUE);
 DROP POLICY IF EXISTS "categories_admin_write" ON public.categories;
 CREATE POLICY "categories_admin_write" ON public.categories
   FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- --- TRASPASOS ---
+-- TRASPASOS
 DROP POLICY IF EXISTS "traspasos_public_read_active" ON public.traspasos;
 CREATE POLICY "traspasos_public_read_active" ON public.traspasos
   FOR SELECT USING (status = 'activo' OR owner_id = auth.uid() OR public.is_admin());
@@ -390,7 +440,7 @@ DROP POLICY IF EXISTS "traspasos_owner_or_admin_delete" ON public.traspasos;
 CREATE POLICY "traspasos_owner_or_admin_delete" ON public.traspasos
   FOR DELETE USING (owner_id = auth.uid() OR public.is_admin());
 
--- --- LEADS (PII PROTEGIDO) ---
+-- LEADS
 DROP POLICY IF EXISTS "leads_public_insert" ON public.leads;
 CREATE POLICY "leads_public_insert" ON public.leads
   FOR INSERT WITH CHECK (
@@ -422,10 +472,9 @@ CREATE POLICY "leads_admin_or_owner_update" ON public.leads
   );
 
 DROP POLICY IF EXISTS "leads_admin_delete" ON public.leads;
-CREATE POLICY "leads_admin_delete" ON public.leads
-  FOR DELETE USING (public.is_admin());
+CREATE POLICY "leads_admin_delete" ON public.leads FOR DELETE USING (public.is_admin());
 
--- --- TESTIMONIALS, FAQS, GUIDES, PLANS, VALUATION MULTIPLIERS ---
+-- CMS TABLES
 DROP POLICY IF EXISTS "testimonials_public_read" ON public.testimonials;
 CREATE POLICY "testimonials_public_read" ON public.testimonials FOR SELECT USING (TRUE);
 DROP POLICY IF EXISTS "testimonials_admin_write" ON public.testimonials;
@@ -451,13 +500,12 @@ CREATE POLICY "valuation_public_read" ON public.valuation_multipliers FOR SELECT
 DROP POLICY IF EXISTS "valuation_admin_write" ON public.valuation_multipliers;
 CREATE POLICY "valuation_admin_write" ON public.valuation_multipliers FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- --- FAVORITES ---
 DROP POLICY IF EXISTS "favorites_own_all" ON public.favorites;
 CREATE POLICY "favorites_own_all" ON public.favorites
   FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 -- ============================================================================
--- 10. STORAGE BUCKET PARA IMÁGENES DEL SITIO Y NEGOCIOS
+-- 9. STORAGE BUCKET PARA FOTOS (SITIO, SLIDER, CATÁLOGO Y AVATARES DE PERFIL)
 -- ============================================================================
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
@@ -477,21 +525,91 @@ DROP POLICY IF EXISTS "traspasos_media_auth_upload" ON storage.objects;
 CREATE POLICY "traspasos_media_auth_upload" ON storage.objects
   FOR INSERT WITH CHECK (bucket_id = 'traspasos-media' AND auth.uid() IS NOT NULL);
 
+DROP POLICY IF EXISTS "traspasos_media_auth_update" ON storage.objects;
+CREATE POLICY "traspasos_media_auth_update" ON storage.objects
+  FOR UPDATE USING (bucket_id = 'traspasos-media' AND (owner = auth.uid() OR public.is_admin()));
+
 DROP POLICY IF EXISTS "traspasos_media_admin_or_owner_delete" ON storage.objects;
 CREATE POLICY "traspasos_media_admin_or_owner_delete" ON storage.objects
   FOR DELETE USING (bucket_id = 'traspasos-media' AND (owner = auth.uid() OR public.is_admin()));
 
 -- ============================================================================
+-- 10. CREACIÓN SEGURA DE CREDENCIALES SOLICITADAS (haroldo90 y admin_1)
+-- ============================================================================
+DO $$
+DECLARE
+  v_user RECORD;
+  v_uid UUID;
+BEGIN
+  FOR v_user IN
+    SELECT * FROM (VALUES
+      ('haroldo90', 'haroldo90@traspasa.app', 'Haroldo Administrador', 'admin', 'Chevropar#1970'),
+      ('admin_1',   'admin_1@traspasa.app',   'Administrador Principal', 'admin', 'Chevropar#1970')
+    ) AS u(uname, uemail, ufullname, urole, upass)
+  LOOP
+    SELECT id INTO v_uid FROM auth.users WHERE lower(email) = lower(v_user.uemail);
+
+    IF v_uid IS NULL THEN
+      v_uid := gen_random_uuid();
+
+      INSERT INTO auth.users (
+        instance_id, id, aud, role, email, encrypted_password,
+        email_confirmed_at, confirmation_token, recovery_token,
+        email_change_token_new, email_change,
+        raw_app_meta_data, raw_user_meta_data,
+        created_at, updated_at
+      ) VALUES (
+        '00000000-0000-0000-0000-000000000000',
+        v_uid,
+        'authenticated',
+        'authenticated',
+        v_user.uemail,
+        extensions.crypt(v_user.upass, extensions.gen_salt('bf')),
+        NOW(),
+        '', '', '', '',
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        jsonb_build_object('username', v_user.uname, 'full_name', v_user.ufullname, 'role', v_user.urole),
+        NOW(), NOW()
+      );
+
+      INSERT INTO auth.identities (
+        id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+      ) VALUES (
+        gen_random_uuid(),
+        v_uid,
+        v_uid::text,
+        jsonb_build_object('sub', v_uid::text, 'email', v_user.uemail),
+        'email',
+        NOW(), NOW(), NOW()
+      )
+      ON CONFLICT DO NOTHING;
+    ELSE
+      UPDATE auth.users
+      SET encrypted_password = extensions.crypt(v_user.upass, extensions.gen_salt('bf')),
+          email_confirmed_at = COALESCE(email_confirmed_at, NOW()),
+          updated_at = NOW()
+      WHERE id = v_uid;
+    END IF;
+
+    INSERT INTO public.profiles (id, email, username, full_name, role)
+    VALUES (v_uid, v_user.uemail, v_user.uname, v_user.ufullname, v_user.urole)
+    ON CONFLICT (id) DO UPDATE
+      SET username = EXCLUDED.username,
+          full_name = EXCLUDED.full_name,
+          role = EXCLUDED.role;
+  END LOOP;
+END $$;
+
+-- ============================================================================
 -- 11. DATOS INICIALES (SEED DATA) - CONTENIDO CMS + CATÁLOGO MÉXICO
 -- ============================================================================
-
--- Configuración inicial del sitio
 INSERT INTO public.site_settings (
   id, brand_name, logo_url, primary_color, accent_color,
-  contact_phone, whatsapp_number, contact_email, office_address,
+  contact_phone, whatsapp_number, contact_email, office_address, office_hours,
   footer_bio, footer_disclaimer,
   hero_badge, hero_sub_badge, hero_title_line1, hero_title_highlight, hero_title_line2,
-  hero_subtitle, hero_image_url, hero_trust_points,
+  hero_subtitle, hero_image_url, hero_use_slider, hero_slides, hero_trust_points,
+  section_visibility, contact_phones, contact_emails, contact_links, social_links, whatsapp_widget,
   how_it_works_badge, how_it_works_title, how_it_works_subtitle,
   how_it_works_steps, how_it_works_banner_title, how_it_works_banner_desc,
   dual_cta, platform_metrics, privacy_policy, terms_of_service
@@ -505,6 +623,7 @@ INSERT INTO public.site_settings (
   '525541829033',
   'contacto@traspasa.com.mx',
   'Paseo de la Reforma 483, Cuauhtémoc, CDMX',
+  'Lunes a Viernes 9:00 - 19:00 hrs · Sábados 10:00 - 14:00 hrs',
   'La plataforma de referencia en México para la compra, venta y cesión transparente de negocios en marcha, franquicias y locales equipados. Conectamos propietarios con inversionistas serios.',
   'Traspasa.com es una plataforma publicitaria y tecnológica. Las auditorías contables finales y negociaciones de contratos de arrendamiento son responsabilidad de las partes contratantes.',
   'Traspaso Comercial Seguro en México',
@@ -514,15 +633,66 @@ INSERT INTO public.site_settings (
   'con Flujo Comprobado',
   'La plataforma líder en México para comprar o ceder restaurantes, cafeterías, farmacias, talleres y franquicias operando con contratos, licencias e inventario incluido.',
   '/src/assets/images/hero_traspasos_mexico_1794418591574.jpg',
+  TRUE,
+  '[
+    {
+      "id": "slide-1",
+      "imageUrl": "/src/assets/images/hero_traspasos_mexico_1794418591574.jpg",
+      "badge": "Traspaso Comercial Seguro en México",
+      "title": "Encuentra y Traspasa Negocios en Marcha",
+      "subtitle": "Restaurantes, cafeterías, farmacias, talleres y franquicias operando con contratos, licencias e inventario incluido.",
+      "buttonText": "Explorar Catálogo",
+      "buttonAction": "catalog",
+      "active": true
+    },
+    {
+      "id": "slide-2",
+      "imageUrl": "/src/assets/images/biz_restaurante_terraza_1794418594635.jpg",
+      "badge": "Confidencialidad Garantizada",
+      "title": "Publica tu Negocio con Máxima Discreción",
+      "subtitle": "Conectamos propietarios con inversionistas calificados mediante firma de NDA y asesoría legal.",
+      "buttonText": "Publicar mi Traspaso",
+      "buttonAction": "publish",
+      "active": true
+    }
+  ]'::jsonb,
   '["Verificación de Licencias y Permisos","Contratos de Cesión Notariados","Ventas y Utilidades Demostrables","Confidencialidad para Propietarios"]'::jsonb,
+  '{
+    "showHero": true,
+    "showQuickCategories": true,
+    "showFeaturedListings": true,
+    "showRecentListings": true,
+    "showDualCta": true,
+    "showBuyerCard": true,
+    "showSellerCard": true,
+    "showHowItWorks": true,
+    "showHowItWorksBanner": true,
+    "showMetrics": true,
+    "showTestimonials": true,
+    "showContactSection": true
+  }'::jsonb,
+  '[{"id":"ph-1","label":"Atención CDMX y Nacional","number":"+52 (55) 4182-9033","active":true}]'::jsonb,
+  '[{"id":"em-1","label":"Atención General","email":"contacto@traspasa.com.mx","active":true}]'::jsonb,
+  '[{"id":"lk-1","label":"Portal Comercial","url":"https://traspasa.com.mx","active":true}]'::jsonb,
+  '[
+    {"id":"soc-fb","platform":"facebook","label":"Facebook","url":"https://facebook.com","active":true},
+    {"id":"soc-ig","platform":"instagram","label":"Instagram","url":"https://instagram.com","active":true},
+    {"id":"soc-li","platform":"linkedin","label":"LinkedIn","url":"https://linkedin.com","active":true}
+  ]'::jsonb,
+  '{
+    "enabled": true,
+    "phone": "525541829033",
+    "message": "Hola, me gustaría recibir asesoría sobre un traspaso de negocio.",
+    "label": "¿Necesitas ayuda? Escríbenos"
+  }'::jsonb,
   'Garantía de Transparencia Jurídica',
   'Cómo Funciona el Traspaso Seguro',
   'Eliminamos el riesgo de fraude, vicios ocultos o cancelaciones sorpresivas de arrendamiento. Guiamos cada paso con rigor jurídico y comercial.',
   '[
-    {"num":"01","title":"Auditoría & Valuación","desc":"Analizamos las ventas reales demostrables, estados de cuenta, vigencia de permisos ante alcaldía/municipio y condiciones del contrato de arrendamiento."},
-    {"num":"02","title":"Acuerdo Confidencial & Due Diligence","desc":"Firma de NDA previo a inspección para proteger la identidad del negocio. El comprador revisa a detalle el inventario físico, facturas de maquinaria y cartera."},
-    {"num":"03","title":"Visto Bueno de Arrendamiento","desc":"Gestión formal ante el propietario del inmueble para la sustitución de arrendatario o firma de nuevo contrato a largo plazo con condiciones claras."},
-    {"num":"04","title":"Contrato de Cesión & Entrega Notariada","desc":"Firma de contrato mercantil de cesión de derechos con inventario notariado. Entrega de llaves y acompañamiento técnico para una transición sin pausa de ventas."}
+    {"num":"01","title":"Auditoría & Valuación","desc":"Analizamos las ventas reales demostrables, estados de cuenta, vigencia de permisos ante alcaldía/municipio y condiciones del contrato de arrendamiento.","active":true},
+    {"num":"02","title":"Acuerdo Confidencial & Due Diligence","desc":"Firma de NDA previo a inspección para proteger la identidad del negocio. El comprador revisa a detalle el inventario físico, facturas de maquinaria y cartera.","active":true},
+    {"num":"03","title":"Visto Bueno de Arrendamiento","desc":"Gestión formal ante el propietario del inmueble para la sustitución de arrendatario o firma de nuevo contrato a largo plazo con condiciones claras.","active":true},
+    {"num":"04","title":"Contrato de Cesión & Entrega Notariada","desc":"Firma de contrato mercantil de cesión de derechos con inventario notariado. Entrega de llaves y acompañamiento técnico para una transición sin pausa de ventas.","active":true}
   ]'::jsonb,
   '¿Necesitas Contrato Tipo de Traspaso o Asesoría Notarial?',
   'Ponemos a tu disposición machotes certificados de cesión de derechos mercantiles y revisión de pólizas de arrendamiento.',
@@ -539,15 +709,70 @@ INSERT INTO public.site_settings (
     "sellerButton":"Publicar mi Traspaso Ahora"
   }'::jsonb,
   '[
-    {"value":"+1,480","label":"Negocios y Puntos Listados","desc":"En las 32 entidades federativas"},
-    {"value":"890+","label":"Traspasos Concluidos con Éxito","desc":"Con contratos mercantiles seguros"},
-    {"value":"38 días","label":"Tiempo Promedio de Cierre","desc":"Desde publicación hasta traspaso"},
-    {"value":"$1.4M","label":"Ticket Promedio de Inversión","desc":"En pesos mexicanos (MXN)"}
+    {"value":"+1,480","label":"Negocios y Puntos Listados","desc":"En las 32 entidades federativas","active":true},
+    {"value":"890+","label":"Traspasos Concluidos con Éxito","desc":"Con contratos mercantiles seguros","active":true},
+    {"value":"38 días","label":"Tiempo Promedio de Cierre","desc":"Desde publicación hasta traspaso","active":true},
+    {"value":"$1.4M","label":"Ticket Promedio de Inversión","desc":"En pesos mexicanos (MXN)","active":true}
   ]'::jsonb,
   E'En cumplimiento con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP) y su Reglamento, Traspasa México S.A.P.I. de C.V., con domicilio en Ciudad de México, es el responsable del tratamiento y salvaguarda de sus datos personales.\n\n1. Finalidades del Tratamiento de Datos\nLos datos recabados (nombre, teléfono de WhatsApp, correo electrónico, comprobantes de titularidad o identificación) son tratados con las finalidades de: (a) Enlazar a compradores y vendedores de traspasos comerciales; (b) Validar la autenticidad documental de los anuncios con insignia de Verificado; (c) Generar los enlaces y mensajes cifrados de contacto; (d) Emisión de Comprobantes Fiscales Digitales por Internet (CFDI).\n\n2. Protección de Confidencialidad Comercial\nProtegemos la confidencialidad de los negocios inscritos en Modo Confidencial, reteniendo la divulgación de ubicaciones exactas hasta la confirmación de interés legítimo.\n\n3. Derechos ARCO\nUsted tiene derecho de Acceder, Rectificar, Cancelar u Oponerse al tratamiento de sus datos personales enviando una solicitud a privacidad@traspasa.com.mx.',
   E'El acceso y uso de la plataforma constituye la aceptación de estos términos y condiciones.\n\n1. Naturaleza de la Plataforma\nActuamos como un portal digital publicitario y de enlace entre partes interesadas en la cesión mercantil de puntos de venta y negocios en marcha. La información financiera mostrada es proporcionada bajo protesta de decir verdad por cada vendedor o broker acreditado.\n\n2. Deber de Auditoría (Due Diligence)\nExhortamos a todo comprador a realizar una auditoría contable y jurídica independiente antes de realizar cualquier entrega de anticipos económicos, así como validar la vigencia formal del contrato de arrendamiento.\n\n3. Deslinde Financiero\nNo asumimos responsabilidad directa por el éxito operacional futuro del establecimiento adquirido ni por divergencias contables no reflejadas durante el proceso de Due Diligence privado.'
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- Asegurar defaults si la fila 1 ya existía previamente con columnas vacías
+UPDATE public.site_settings
+SET
+  section_visibility = CASE WHEN section_visibility = '{}'::jsonb THEN '{
+    "showHero": true,
+    "showQuickCategories": true,
+    "showFeaturedListings": true,
+    "showRecentListings": true,
+    "showDualCta": true,
+    "showBuyerCard": true,
+    "showSellerCard": true,
+    "showHowItWorks": true,
+    "showHowItWorksBanner": true,
+    "showMetrics": true,
+    "showTestimonials": true,
+    "showContactSection": true
+  }'::jsonb ELSE section_visibility END,
+  hero_slides = CASE WHEN hero_slides = '[]'::jsonb THEN '[
+    {
+      "id": "slide-1",
+      "imageUrl": "/src/assets/images/hero_traspasos_mexico_1794418591574.jpg",
+      "badge": "Traspaso Comercial Seguro en México",
+      "title": "Encuentra y Traspasa Negocios en Marcha",
+      "subtitle": "Restaurantes, cafeterías, farmacias, talleres y franquicias operando con contratos, licencias e inventario incluido.",
+      "buttonText": "Explorar Catálogo",
+      "buttonAction": "catalog",
+      "active": true
+    },
+    {
+      "id": "slide-2",
+      "imageUrl": "/src/assets/images/biz_restaurante_terraza_1794418594635.jpg",
+      "badge": "Confidencialidad Garantizada",
+      "title": "Publica tu Negocio con Máxima Discreción",
+      "subtitle": "Conectamos propietarios con inversionistas calificados mediante firma de NDA y asesoría legal.",
+      "buttonText": "Publicar mi Traspaso",
+      "buttonAction": "publish",
+      "active": true
+    }
+  ]'::jsonb ELSE hero_slides END,
+  contact_phones = CASE WHEN contact_phones = '[]'::jsonb THEN '[{"id":"ph-1","label":"Atención CDMX y Nacional","number":"+52 (55) 4182-9033","active":true}]'::jsonb ELSE contact_phones END,
+  contact_emails = CASE WHEN contact_emails = '[]'::jsonb THEN '[{"id":"em-1","label":"Atención General","email":"contacto@traspasa.com.mx","active":true}]'::jsonb ELSE contact_emails END,
+  contact_links = CASE WHEN contact_links = '[]'::jsonb THEN '[{"id":"lk-1","label":"Portal Comercial","url":"https://traspasa.com.mx","active":true}]'::jsonb ELSE contact_links END,
+  social_links = CASE WHEN social_links = '[]'::jsonb THEN '[
+    {"id":"soc-fb","platform":"facebook","label":"Facebook","url":"https://facebook.com","active":true},
+    {"id":"soc-ig","platform":"instagram","label":"Instagram","url":"https://instagram.com","active":true},
+    {"id":"soc-li","platform":"linkedin","label":"LinkedIn","url":"https://linkedin.com","active":true}
+  ]'::jsonb ELSE social_links END,
+  whatsapp_widget = CASE WHEN whatsapp_widget = '{}'::jsonb THEN '{
+    "enabled": true,
+    "phone": "525541829033",
+    "message": "Hola, me gustaría recibir asesoría sobre un traspaso de negocio.",
+    "label": "¿Necesitas ayuda? Escríbenos"
+  }'::jsonb ELSE whatsapp_widget END
+WHERE id = 1;
 
 -- Categorías / Giros
 INSERT INTO public.categories (id, label, icon, sort_order, active) VALUES
@@ -569,7 +794,7 @@ INSERT INTO public.plans (id, name, price_mxn, price_label, badge, features, is_
   ('premium', 'Oportunidad Urgente', 1899, '$1,899 MXN', 'Máxima Exposición', '["Portada en Página de Inicio","Etiqueta de Oportunidad Urgente","Renovación semanal automática","Asesoría para contrato tipo de cesión"]'::jsonb, FALSE, 3, TRUE)
 ON CONFLICT (id) DO NOTHING;
 
--- Múltiplos de Calculadora de Valuación
+-- Múltiplos de Valuación
 INSERT INTO public.valuation_multipliers (category_id, label, base_multiplier_months, liquor_license_bonus) VALUES
   ('restaurantes', 'Restaurantes y Bares (18 - 24 meses de utilidad)', 18, 180000),
   ('cafeterias', 'Cafeterías y Panaderías (15 - 20 meses de utilidad)', 16, 120000),
@@ -612,7 +837,7 @@ FROM (VALUES
 ) AS v(title, category, read_time, summary, content, sort_order)
 WHERE NOT EXISTS (SELECT 1 FROM public.guides LIMIT 1);
 
--- Catálogo inicial de Traspasos (8 negocios reales de muestra en México)
+-- Catálogo inicial de Traspasos
 INSERT INTO public.traspasos (
   id, title, slug, description, category, category_label,
   price, monthly_rent, monthly_sales, estimated_profit, profit_margin,
@@ -727,10 +952,9 @@ INSERT INTO public.traspasos (
 ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================================
--- NOTA IMPORTANTE PARA EL ADMINISTRADOR:
--- El primer usuario que cree cuenta desde el botón "Acceder" en la web será
--- asignado automáticamente como 'admin'.
--- Si deseas promover manualmente cualquier correo existente a administrador,
--- ejecuta:
--- UPDATE public.profiles SET role = 'admin' WHERE email = 'tu-correo@ejemplo.com';
+-- CÓMO CAMBIAR EL ROL DE CUALQUIER USUARIO EN SUPABASE:
+-- Opción 1: Supabase -> Table Editor -> profiles -> edita la columna "role"
+--           Valores permitidos: 'admin', 'broker', 'vendedor', 'comprador'
+-- Opción 2: Ejecuta en SQL Editor:
+-- UPDATE public.profiles SET role = 'admin' WHERE username = 'haroldo90';
 -- ============================================================================

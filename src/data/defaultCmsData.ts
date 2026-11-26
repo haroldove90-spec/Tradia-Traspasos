@@ -18,6 +18,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   whatsappNumber: '525541829033',
   contactEmail: 'contacto@traspasa.com.mx',
   officeAddress: 'Paseo de la Reforma 483, Cuauhtémoc, CDMX',
+  officeHours: 'Lunes a Viernes 9:00 - 19:00 hrs · Sábados 10:00 - 14:00 hrs',
   footerBio:
     'La plataforma de referencia en México para la compra, venta y cesión transparente de negocios en marcha, franquicias y locales equipados. Conectamos propietarios con inversionistas serios.',
   footerDisclaimer:
@@ -30,12 +31,71 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   heroSubtitle:
     'La plataforma líder en México para comprar o ceder restaurantes, cafeterías, farmacias, talleres y franquicias operando con contratos, licencias e inventario incluido.',
   heroImageUrl: '/src/assets/images/hero_traspasos_mexico_1794418591574.jpg',
+  heroUseSlider: true,
+  heroSlides: [
+    {
+      id: 'slide-1',
+      imageUrl: '/src/assets/images/hero_traspasos_mexico_1794418591574.jpg',
+      badge: 'Traspaso Comercial Seguro en México',
+      title: 'Encuentra y Traspasa Negocios en Marcha',
+      subtitle:
+        'Restaurantes, cafeterías, farmacias, talleres y franquicias operando con contratos, licencias e inventario incluido.',
+      buttonText: 'Explorar Catálogo',
+      buttonAction: 'catalog',
+      active: true,
+    },
+    {
+      id: 'slide-2',
+      imageUrl: '/src/assets/images/biz_restaurante_terraza_1794418594635.jpg',
+      badge: 'Confidencialidad Garantizada',
+      title: 'Publica tu Negocio con Máxima Discreción',
+      subtitle:
+        'Conectamos propietarios con inversionistas calificados mediante firma de NDA y asesoría legal.',
+      buttonText: 'Publicar mi Traspaso',
+      buttonAction: 'publish',
+      active: true,
+    },
+  ],
   heroTrustPoints: [
     'Verificación de Licencias y Permisos',
     'Contratos de Cesión Notariados',
     'Ventas y Utilidades Demostrables',
     'Confidencialidad para Propietarios',
   ],
+  sectionVisibility: {
+    showHero: true,
+    showQuickCategories: true,
+    showFeaturedListings: true,
+    showRecentListings: true,
+    showDualCta: true,
+    showBuyerCard: true,
+    showSellerCard: true,
+    showHowItWorks: true,
+    showHowItWorksBanner: true,
+    showMetrics: true,
+    showTestimonials: true,
+    showContactSection: true,
+  },
+  contactPhones: [
+    { id: 'ph-1', label: 'Atención CDMX y Nacional', number: '+52 (55) 4182-9033', active: true },
+  ],
+  contactEmails: [
+    { id: 'em-1', label: 'Atención General', email: 'contacto@traspasa.com.mx', active: true },
+  ],
+  contactLinks: [
+    { id: 'lk-1', label: 'Portal Comercial', url: 'https://traspasa.com.mx', active: true },
+  ],
+  socialLinks: [
+    { id: 'soc-fb', platform: 'facebook', label: 'Facebook', url: 'https://facebook.com', active: true },
+    { id: 'soc-ig', platform: 'instagram', label: 'Instagram', url: 'https://instagram.com', active: true },
+    { id: 'soc-li', platform: 'linkedin', label: 'LinkedIn', url: 'https://linkedin.com', active: true },
+  ],
+  whatsappWidget: {
+    enabled: true,
+    phone: '525541829033',
+    message: 'Hola, me gustaría recibir asesoría sobre un traspaso de negocio.',
+    label: '¿Necesitas ayuda? Escríbenos',
+  },
   howItWorksBadge: 'Garantía de Transparencia Jurídica',
   howItWorksTitle: 'Cómo Funciona el Traspaso Seguro',
   howItWorksSubtitle:
@@ -45,21 +105,25 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
       num: '01',
       title: 'Auditoría & Valuación',
       desc: 'Analizamos las ventas reales demostrables, estados de cuenta, vigencia de permisos ante alcaldía/municipio y condiciones del contrato de arrendamiento.',
+      active: true,
     },
     {
       num: '02',
       title: 'Acuerdo Confidencial & Due Diligence',
       desc: 'Firma de NDA previo a inspección para proteger la identidad del negocio. El comprador revisa a detalle el inventario físico, facturas de maquinaria y cartera.',
+      active: true,
     },
     {
       num: '03',
       title: 'Visto Bueno de Arrendamiento',
       desc: 'Gestión formal ante el propietario del inmueble para la sustitución de arrendatario o firma de nuevo contrato a largo plazo con condiciones claras.',
+      active: true,
     },
     {
       num: '04',
       title: 'Contrato de Cesión & Entrega Notariada',
       desc: 'Firma de contrato mercantil de cesión de derechos con inventario notariado. Entrega de llaves y acompañamiento técnico para una transición sin pausa de ventas.',
+      active: true,
     },
   ],
   howItWorksBannerTitle: '¿Necesitas Contrato Tipo de Traspaso o Asesoría Notarial?',
@@ -88,10 +152,10 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     sellerButton: 'Publicar mi Traspaso Ahora',
   },
   platformMetrics: [
-    { value: '+1,480', label: 'Negocios y Puntos Listados', desc: 'En las 32 entidades federativas' },
-    { value: '890+', label: 'Traspasos Concluidos con Éxito', desc: 'Con contratos mercantiles seguros' },
-    { value: '38 días', label: 'Tiempo Promedio de Cierre', desc: 'Desde publicación hasta traspaso' },
-    { value: '$1.4M', label: 'Ticket Promedio de Inversión', desc: 'En pesos mexicanos (MXN)' },
+    { value: '+1,480', label: 'Negocios y Puntos Listados', desc: 'En las 32 entidades federativas', active: true },
+    { value: '890+', label: 'Traspasos Concluidos con Éxito', desc: 'Con contratos mercantiles seguros', active: true },
+    { value: '38 días', label: 'Tiempo Promedio de Cierre', desc: 'Desde publicación hasta traspaso', active: true },
+    { value: '$1.4M', label: 'Ticket Promedio de Inversión', desc: 'En pesos mexicanos (MXN)', active: true },
   ],
   privacyPolicy: `En cumplimiento con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP) y su Reglamento, Traspasa México S.A.P.I. de C.V., con domicilio en Ciudad de México, es el responsable del tratamiento y salvaguarda de sus datos personales.
 

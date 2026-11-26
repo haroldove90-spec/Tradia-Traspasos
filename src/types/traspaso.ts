@@ -64,8 +64,11 @@ export type UserRole = 'comprador' | 'vendedor' | 'broker' | 'admin';
 export interface UserProfile {
   id: string;
   email: string;
+  username?: string;
   fullName: string;
   phone: string;
+  avatarUrl?: string;
+  bio?: string;
   role: UserRole;
   createdAt?: string;
 }
@@ -147,12 +150,14 @@ export interface HowItWorksStep {
   num: string;
   title: string;
   desc: string;
+  active?: boolean;
 }
 
 export interface PlatformMetric {
   value: string;
   label: string;
   desc: string;
+  active?: boolean;
 }
 
 export interface DualCtaContent {
@@ -168,6 +173,78 @@ export interface DualCtaContent {
   sellerButton: string;
 }
 
+export interface HeroSlide {
+  id: string;
+  imageUrl: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  buttonText: string;
+  buttonAction: 'catalog' | 'publish' | 'valuation' | 'how_it_works' | 'contact';
+  active: boolean;
+}
+
+export interface SectionVisibility {
+  showHero: boolean;
+  showQuickCategories: boolean;
+  showFeaturedListings: boolean;
+  showRecentListings: boolean;
+  showDualCta: boolean;
+  showBuyerCard: boolean;
+  showSellerCard: boolean;
+  showHowItWorks: boolean;
+  showHowItWorksBanner: boolean;
+  showMetrics: boolean;
+  showTestimonials: boolean;
+  showContactSection: boolean;
+}
+
+export interface ContactPhoneItem {
+  id: string;
+  label: string;
+  number: string;
+  active: boolean;
+}
+
+export interface ContactEmailItem {
+  id: string;
+  label: string;
+  email: string;
+  active: boolean;
+}
+
+export interface ContactLinkItem {
+  id: string;
+  label: string;
+  url: string;
+  active: boolean;
+}
+
+export type SocialPlatform = 'facebook' | 'instagram' | 'linkedin' | 'twitter' | 'tiktok' | 'youtube' | 'web';
+
+export interface SocialLinkItem {
+  id: string;
+  platform: SocialPlatform;
+  label: string;
+  url: string;
+  active: boolean;
+}
+
+export interface WhatsappWidgetConfig {
+  enabled: boolean;
+  phone: string;
+  message: string;
+  label: string;
+}
+
+export interface StorageMediaItem {
+  name: string;
+  path: string;
+  url: string;
+  folder: string;
+  createdAt?: string;
+}
+
 export interface SiteSettings {
   id: number;
   brandName: string;
@@ -178,6 +255,7 @@ export interface SiteSettings {
   whatsappNumber: string;
   contactEmail: string;
   officeAddress: string;
+  officeHours: string;
   footerBio: string;
   footerDisclaimer: string;
   heroBadge: string;
@@ -187,7 +265,15 @@ export interface SiteSettings {
   heroTitleLine2: string;
   heroSubtitle: string;
   heroImageUrl: string;
+  heroUseSlider: boolean;
+  heroSlides: HeroSlide[];
   heroTrustPoints: string[];
+  sectionVisibility: SectionVisibility;
+  contactPhones: ContactPhoneItem[];
+  contactEmails: ContactEmailItem[];
+  contactLinks: ContactLinkItem[];
+  socialLinks: SocialLinkItem[];
+  whatsappWidget: WhatsappWidgetConfig;
   howItWorksBadge: string;
   howItWorksTitle: string;
   howItWorksSubtitle: string;

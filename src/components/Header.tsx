@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   PlusCircle,
   Search,
@@ -39,8 +39,15 @@ export const Header: React.FC<HeaderProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
 
+  useEffect(() => {
+    setImgError(false);
+  }, [settings.logoUrl]);
+
   return (
-    <header className="sticky top-0 z-50 bg-[#0F1014] text-white border-b border-white/10 shadow-lg">
+    <header
+      className="sticky top-0 z-50 text-white border-b border-white/10 shadow-lg"
+      style={{ backgroundColor: settings.primaryColor || '#0F1014' }}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20 gap-4">
           {/* Logo & Brand Zone */}
@@ -63,7 +70,10 @@ export const Header: React.FC<HeaderProps> = ({
                 />
               ) : (
                 <div className="flex items-center gap-2">
-                  <div className="w-10 h-10 rounded-lg bg-[#F6710C] flex items-center justify-center font-bold text-white text-xl shadow-md">
+                  <div
+                    className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-white text-xl shadow-md"
+                    style={{ backgroundColor: settings.accentColor || '#F6710C' }}
+                  >
                     {settings.brandName.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-xl font-bold tracking-tight text-white whitespace-nowrap">
@@ -129,11 +139,21 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onNavigate('dashboard')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-xs text-gray-200 transition-colors whitespace-nowrap"
-                  title={currentUser.email}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-xs text-gray-200 transition-colors whitespace-nowrap"
+                  title={`${currentUser.fullName || currentUser.username || currentUser.email} (${currentUser.role})`}
                 >
-                  <UserCheck className="w-3.5 h-3.5 text-[#F6710C]" />
-                  <span className="font-semibold capitalize">{currentUser.role}</span>
+                  {currentUser.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.fullName || 'Perfil'}
+                      className="w-6 h-6 rounded-full object-cover border border-white/20"
+                    />
+                  ) : (
+                    <UserCheck className="w-4 h-4 text-[#F6710C]" />
+                  )}
+                  <span className="font-semibold max-w-[100px] truncate">
+                    {currentUser.username || currentUser.fullName || currentUser.role}
+                  </span>
                 </button>
                 <button
                   onClick={onSignOut}
@@ -156,7 +176,8 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               onClick={onOpenPublish}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#F6710C] hover:bg-[#e06206] active:scale-[0.98] rounded-lg shadow-md transition-all whitespace-nowrap shrink-0"
+              style={{ backgroundColor: settings.accentColor || '#F6710C' }}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white hover:opacity-90 active:scale-[0.98] rounded-lg shadow-md transition-all whitespace-nowrap shrink-0"
             >
               <PlusCircle className="w-4 h-4" />
               Publicar Traspaso
@@ -167,7 +188,8 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex lg:hidden items-center gap-2">
             <button
               onClick={onOpenPublish}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#F6710C] rounded-lg whitespace-nowrap"
+              style={{ backgroundColor: settings.accentColor || '#F6710C' }}
+              className="px-3 py-1.5 text-xs font-semibold text-white rounded-lg whitespace-nowrap"
             >
               Publicar
             </button>
@@ -229,7 +251,7 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               className="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-gray-200 hover:bg-white/10 hover:text-[#F6710C]"
             >
-              {currentUser?.role === 'admin' ? 'Panel Admin CMS' : 'Mi Panel de Control'}
+              {currentUser?.role === 'admin' ? 'Panel Admin CMS & Perfil' : 'Mi Panel & Perfil'}
             </button>
             <button
               onClick={() => {
@@ -245,9 +267,20 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="pt-3 border-t border-white/10">
             {currentUser ? (
               <div className="flex items-center justify-between px-3">
-                <div className="text-xs text-gray-300">
-                  <div className="font-bold text-white capitalize">{currentUser.role}</div>
-                  <div className="text-[11px] text-gray-400">{currentUser.email}</div>
+                <div className="flex items-center gap-2.5 text-xs text-gray-300">
+                  {currentUser.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.fullName}
+                      className="w-8 h-8 rounded-full object-cover"
+                    />
+                  ) : null}
+                  <div>
+                    <div className="font-bold text-white">
+                      {currentUser.fullName || currentUser.username || currentUser.role}
+                    </div>
+                    <div className="text-[11px] text-gray-400 capitalize">{currentUser.role}</div>
+                  </div>
                 </div>
                 <button
                   onClick={() => {

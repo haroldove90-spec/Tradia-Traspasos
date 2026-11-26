@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { StorageMediaItem } from '../types/traspaso';
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
 const rawKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -38,10 +39,37 @@ export function sanitizeUrl(url: string | undefined | null, fallback = ''): stri
 }
 
 /**
+ * Resolves a username or email identifier into the registered Supabase Auth email.
+ */
+export async function resolveLoginEmail(identifier: string): Promise<string> {
+  const cleaned = identifier.trim();
+  if (!cleaned) return '';
+  if (cleaned.includes('@')) return cleaned;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc('resolve_login_email', {
+        p_identifier: cleaned,
+      });
+      if (!error && typeof data === 'string' && data.includes('@')) {
+        return data;
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  return `${cleaned.toLowerCase()}@traspasa.app`;
+}
+
+/**
  * Uploads an image file to the Supabase Storage bucket `traspasos-media`
  * after client-side validation (MIME type + max 5MB).
  */
-export async function uploadMediaFile(file: File, folder = 'listings'): Promise<{ url?: string; error?: string }> {
+export async function uploadMediaFile(
+  file: File,
+  folder = 'listings'
+): Promise<{ url?: string; path?: string; error?: string }> {
   if (!supabase) {
     return { error: 'Supabase no está configurado en las variables de entorno.' };
   }
@@ -72,13 +100,57 @@ export async function uploadMediaFile(file: File, folder = 'listings'): Promise<
   }
 
   const { data } = supabase.storage.from('traspasos-media').getPublicUrl(fileName);
-  return { url: data.publicUrl };
+  return { url: data.publicUrl, path: fileName };
+}
+
+/**
+ * Lists uploaded media assets from the Supabase Storage bucket `traspasos-media`.
+ */
+export async function listMediaFiles(
+  folders: string[] = ['cms', 'slides', 'listings', 'avatars']
+): Promise<StorageMediaItem[]> {
+  if (!supabase) return [];
+
+  const results: StorageMediaItem[] = [];
+  for (const folder of folders) {
+    const { data, error } = await supabase.storage.from('traspasos-media').list(folder, {
+      limit: 60,
+      sortBy: { column: 'created_at', order: 'desc' },
+    });
+    if (error || !data) continue;
+    for (const item of data) {
+      if (!item.name || item.name === '.emptyFolderPlaceholder') continue;
+      const path = `${folder}/${item.name}`;
+      const { data: pub } = supabase.storage.from('traspasos-media').getPublicUrl(path);
+      results.push({
+        name: item.name,
+        path,
+        url: pub.publicUrl,
+        folder,
+        createdAt: item.created_at ?? undefined,
+      });
+    }
+  }
+  return results;
+}
+
+/**
+ * Deletes an image from the Supabase Storage bucket `traspasos-media`.
+ */
+export async function deleteMediaFile(path: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase no configurado' };
+  const { error } = await supabase.storage.from('traspasos-media').remove([path]);
+  if (error) return { error: error.message };
+  return {};
 }
 
 /**
  * Exports an array of flat records to a UTF-8 CSV file (Excel compatible).
  */
-export function exportToCsv(filename: string, rows: Record<string, string | number | boolean | null | undefined>[]) {
+export function exportToCsv(
+  filename: string,
+  rows: Record<string, string | number | boolean | null | undefined>[]
+) {
   if (!rows.length) return;
   const headers = Object.keys(rows[0]);
   const escapeCell = (val: unknown) => {

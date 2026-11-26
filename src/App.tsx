@@ -12,6 +12,7 @@ import {
   UserProfile,
   LeadStatus,
   UserRole,
+  HeroSlide,
 } from './types/traspaso';
 import { INITIAL_LISTINGS } from './data/mockTraspasos';
 import {
@@ -41,6 +42,7 @@ import {
   saveSiteSettingsDb,
   toggleFavoriteDb,
   updateLeadDb,
+  updateOwnProfileDb,
   updateUserRoleDb,
   upsertCategoryDb,
   upsertFaqDb,
@@ -58,6 +60,8 @@ import { RecentListingsSection } from './components/RecentListingsSection';
 import { HowItWorksSection } from './components/HowItWorksSection';
 import { DualCTASection } from './components/DualCTASection';
 import { TestimonialsSection } from './components/TestimonialsSection';
+import { ContactSection } from './components/ContactSection';
+import { WhatsAppFloatingButton } from './components/WhatsAppFloatingButton';
 import { CatalogView } from './components/CatalogView';
 import { DashboardView } from './components/DashboardView';
 import { ListingDetailModal } from './components/ListingDetailModal';
@@ -217,6 +221,31 @@ export default function App() {
 
   // ---------- Handlers connected to Supabase ----------
 
+  const handleUpdateOwnProfile = async (updates: {
+    fullName: string;
+    username?: string;
+    phone: string;
+    bio?: string;
+    avatarUrl?: string;
+  }) => {
+    if (!currentUser) return;
+    if (dbConnected) {
+      const updated = await updateOwnProfileDb(currentUser.id, updates);
+      setCurrentUser(updated);
+      setAllUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    } else {
+      const updated: UserProfile = {
+        ...currentUser,
+        fullName: updates.fullName,
+        username: updates.username ?? currentUser.username,
+        phone: updates.phone,
+        bio: updates.bio ?? currentUser.bio,
+        avatarUrl: updates.avatarUrl ?? currentUser.avatarUrl,
+      };
+      setCurrentUser(updated);
+    }
+  };
+
   const handleSaveListing = async (listing: TraspasoListing) => {
     if (dbConnected) {
       const saved = await upsertListingDb(listing);
@@ -283,7 +312,10 @@ export default function App() {
       });
     } else {
       const localItem: TestimonialItem = { ...item, id: item.id || `test-${Date.now()}` };
-      setTestimonials((prev) => [...prev, localItem]);
+      setTestimonials((prev) => {
+        const exists = prev.some((t) => t.id === localItem.id);
+        return exists ? prev.map((t) => (t.id === localItem.id ? localItem : t)) : [...prev, localItem];
+      });
     }
   };
 
@@ -398,6 +430,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSlideAction = (action: HeroSlide['buttonAction']) => {
+    if (action === 'catalog') {
+      setCurrentView('catalog');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action === 'publish') {
+      setIsPublishModalOpen(true);
+    } else if (action === 'valuation') {
+      setIsValuationModalOpen(true);
+    } else if (action === 'how_it_works') {
+      setCurrentView('how_it_works');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action === 'contact') {
+      const el = document.getElementById('contacto');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
   const similarListings = selectedListing
     ? publicListings
         .filter(
@@ -408,6 +457,8 @@ export default function App() {
         )
         .slice(0, 3)
     : [];
+
+  const vis = settings.sectionVisibility;
 
   return (
     <div className="min-h-screen bg-white text-[#0F1014] flex flex-col font-sans selection:bg-[#F6710C] selection:text-white">
@@ -433,49 +484,62 @@ export default function App() {
       <main className="flex-1">
         {currentView === 'home' && (
           <>
-            <HeroSection
-              settings={settings}
-              categories={categories}
-              listingCountsByCategory={listingCountsByCategory}
-              onSearch={handleHeroSearch}
-              onSelectCategory={handleCategorySelect}
-              selectedCategory={selectedCategory}
-            />
+            {vis.showHero !== false && (
+              <HeroSection
+                settings={settings}
+                categories={categories}
+                listingCountsByCategory={listingCountsByCategory}
+                onSearch={handleHeroSearch}
+                onSelectCategory={handleCategorySelect}
+                selectedCategory={selectedCategory}
+                onSlideAction={handleSlideAction}
+              />
+            )}
 
-            <FeaturedSection
-              listings={publicListings}
-              onSelectListing={(l) => setSelectedListing(l)}
-              onToggleFavorite={toggleFavorite}
-              favorites={favorites}
-              onViewAll={() => {
-                setCurrentView('catalog');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+            {vis.showFeaturedListings !== false && (
+              <FeaturedSection
+                listings={publicListings}
+                onSelectListing={(l) => setSelectedListing(l)}
+                onToggleFavorite={toggleFavorite}
+                favorites={favorites}
+                onViewAll={() => {
+                  setCurrentView('catalog');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
 
-            <RecentListingsSection
-              listings={publicListings}
-              onSelectListing={(l) => setSelectedListing(l)}
-              onToggleFavorite={toggleFavorite}
-              favorites={favorites}
-              onViewAll={() => {
-                setCurrentView('catalog');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+            {vis.showRecentListings !== false && (
+              <RecentListingsSection
+                listings={publicListings}
+                onSelectListing={(l) => setSelectedListing(l)}
+                onToggleFavorite={toggleFavorite}
+                favorites={favorites}
+                onViewAll={() => {
+                  setCurrentView('catalog');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
 
-            <HowItWorksSection settings={settings} />
+            {vis.showHowItWorks !== false && <HowItWorksSection settings={settings} />}
 
-            <DualCTASection
-              settings={settings}
-              onExploreCatalog={() => {
-                setCurrentView('catalog');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onOpenPublish={() => setIsPublishModalOpen(true)}
-            />
+            {vis.showDualCta !== false && (
+              <DualCTASection
+                settings={settings}
+                onExploreCatalog={() => {
+                  setCurrentView('catalog');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onOpenPublish={() => setIsPublishModalOpen(true)}
+              />
+            )}
 
-            <TestimonialsSection settings={settings} testimonials={testimonials} />
+            {(vis.showMetrics !== false || vis.showTestimonials !== false) && (
+              <TestimonialsSection settings={settings} testimonials={testimonials} />
+            )}
+
+            {vis.showContactSection !== false && <ContactSection settings={settings} />}
           </>
         )}
 
@@ -503,6 +567,7 @@ export default function App() {
               }}
               onOpenPublish={() => setIsPublishModalOpen(true)}
             />
+            {vis.showContactSection !== false && <ContactSection settings={settings} />}
           </div>
         )}
 
@@ -543,6 +608,7 @@ export default function App() {
             onUpdateLead={handleUpdateLead}
             onDeleteLead={handleDeleteLead}
             onUpdateUserRole={handleUpdateUserRole}
+            onUpdateOwnProfile={handleUpdateOwnProfile}
           />
         )}
       </main>
@@ -558,6 +624,9 @@ export default function App() {
         onOpenValuation={() => setIsValuationModalOpen(true)}
         onSelectCategory={handleCategorySelect}
       />
+
+      {/* Customizable Floating WhatsApp Button */}
+      <WhatsAppFloatingButton config={settings.whatsappWidget} />
 
       {selectedListing && (
         <ListingDetailModal

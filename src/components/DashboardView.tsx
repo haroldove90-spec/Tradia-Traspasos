@@ -24,6 +24,7 @@ import {
   Save,
   Plus,
   AlertTriangle,
+  UserCircle,
 } from 'lucide-react';
 import {
   BuyerLeadMessage,
@@ -43,6 +44,7 @@ import {
 import { exportToCsv } from '../lib/supabase';
 import { AdminCmsEditor } from './AdminCmsEditor';
 import { AdminListingEditorModal } from './AdminListingEditorModal';
+import { UserProfilePanel } from './UserProfilePanel';
 
 interface DashboardViewProps {
   currentUser: UserProfile | null;
@@ -80,6 +82,13 @@ interface DashboardViewProps {
   onUpdateLead: (id: string, updates: { status?: LeadStatus; internalNotes?: string }) => Promise<void>;
   onDeleteLead: (id: string) => Promise<void>;
   onUpdateUserRole: (profileId: string, role: UserRole) => Promise<void>;
+  onUpdateOwnProfile: (updates: {
+    fullName: string;
+    username?: string;
+    phone: string;
+    bio?: string;
+    avatarUrl?: string;
+  }) => Promise<void>;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -118,12 +127,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateLead,
   onDeleteLead,
   onUpdateUserRole,
+  onUpdateOwnProfile,
 }) => {
   const isAdmin = currentUser?.role === 'admin';
   const isSellerOrBroker = currentUser?.role === 'vendedor' || currentUser?.role === 'broker';
 
   const [adminTab, setAdminTab] = useState<
-    'overview' | 'catalog' | 'cms' | 'taxonomy' | 'leads' | 'users'
+    'overview' | 'catalog' | 'cms' | 'taxonomy' | 'leads' | 'users' | 'profile'
   >('overview');
 
   // Catalog filter states
@@ -392,6 +402,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 Usuarios y Roles ({allUsers.length})
               </button>
             )}
+            <button
+              onClick={() => setAdminTab('profile')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                adminTab === 'profile'
+                  ? 'bg-[#0F1014] text-white'
+                  : 'bg-gray-100 text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              <UserCircle className="w-3.5 h-3.5 text-[#F6710C]" />
+              Mi Perfil
+            </button>
           </div>
 
           {/* TAB 1: OVERVIEW */}
@@ -1064,15 +1085,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="divide-y divide-gray-100">
                 {allUsers.map((u) => (
                   <div key={u.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div>
-                      <div className="font-bold text-gray-900">
-                        {u.fullName || 'Usuario sin nombre'}{' '}
-                        {u.id === currentUser.id && (
-                          <span className="text-[#F6710C] font-semibold">(Tú)</span>
-                        )}
-                      </div>
-                      <div className="text-gray-500">
-                        {u.email} {u.phone ? `· ${u.phone}` : ''}
+                    <div className="flex items-center gap-3">
+                      {u.avatarUrl ? (
+                        <img
+                          src={u.avatarUrl}
+                          alt={u.fullName || u.email}
+                          className="w-9 h-9 rounded-full object-cover border border-gray-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-[#0F1014] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                          {(u.fullName || u.username || u.email || 'U').slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <div className="font-bold text-gray-900">
+                          {u.fullName || 'Usuario sin nombre'}{' '}
+                          {u.username && (
+                            <span className="font-mono text-[11px] text-gray-500">@{u.username}</span>
+                          )}{' '}
+                          {u.id === currentUser.id && (
+                            <span className="text-[#F6710C] font-semibold">(Tú)</span>
+                          )}
+                        </div>
+                        <div className="text-gray-500">
+                          {u.email} {u.phone ? `· ${u.phone}` : ''}
+                        </div>
                       </div>
                     </div>
                     <select
@@ -1080,7 +1117,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       disabled={u.id === currentUser.id}
                       onChange={async (e) => {
                         await onUpdateUserRole(u.id, e.target.value as UserRole);
-                        notify(`Rol de ${u.email} actualizado.`);
+                        notify(`Rol de ${u.username || u.email} actualizado.`);
                       }}
                       className="text-xs font-bold border border-gray-300 rounded-lg p-2 bg-white disabled:opacity-50"
                     >
@@ -1094,10 +1131,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
           )}
+
+          {/* TAB 7: MY PROFILE */}
+          {adminTab === 'profile' && (
+            <UserProfilePanel currentUser={currentUser} onUpdateProfile={onUpdateOwnProfile} />
+          )}
         </>
       ) : (
         /* BUYER / GUEST PANEL */
         <div className="space-y-8">
+          {currentUser && (
+            <UserProfilePanel currentUser={currentUser} onUpdateProfile={onUpdateOwnProfile} />
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-xl border border-gray-200">
               <div className="flex items-center justify-between text-gray-500 text-xs">
