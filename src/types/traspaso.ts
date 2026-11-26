@@ -1,13 +1,6 @@
-export type BusinessCategory =
-  | 'restaurantes'
-  | 'cafeterias'
-  | 'talleres'
-  | 'farmacias'
-  | 'abarrotes'
-  | 'franquicias'
-  | 'belleza_spa'
-  | 'retail'
-  | 'servicios';
+export type BusinessCategory = string;
+
+export type ListingStatus = 'activo' | 'en_revision' | 'pausado' | 'vendido';
 
 export interface LeaseTerms {
   yearsRemaining: number;
@@ -19,23 +12,24 @@ export interface LeaseTerms {
 export interface BusinessLicenses {
   hasLiquorLicense: boolean;
   hasTradeMark: boolean;
-  includesLegalEntity: boolean; // S.A. o RFC
+  includesLegalEntity: boolean;
   sanitaryPermits: boolean;
 }
 
 export interface TraspasoListing {
-  id: string; // e.g. "TRP-2041"
+  id: string;
+  ownerId?: string | null;
   title: string;
   slug: string;
   description: string;
   category: BusinessCategory;
   categoryLabel: string;
-  price: number; // MXN
-  monthlyRent: number; // MXN
-  monthlySales: number; // MXN
-  estimatedProfit: number; // MXN
-  profitMargin: number; // %
-  areaSqMeters: number; // m²
+  price: number;
+  monthlyRent: number;
+  monthlySales: number;
+  estimatedProfit: number;
+  profitMargin: number;
+  areaSqMeters: number;
   employeesCount: number;
   businessAgeYears: number;
   roiMonths: number;
@@ -48,6 +42,7 @@ export interface TraspasoListing {
     isConfidentialLocation?: boolean;
   };
   operationStatus: 'activa' | 'cerrado_equipado';
+  status: ListingStatus;
   includedAssets: string[];
   leaseTerms: LeaseTerms;
   licenses: BusinessLicenses;
@@ -66,16 +61,143 @@ export interface TraspasoListing {
 
 export type UserRole = 'comprador' | 'vendedor' | 'broker' | 'admin';
 
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: UserRole;
+  createdAt?: string;
+}
+
+export type LeadStatus = 'nuevo' | 'contactado' | 'en_negociacion' | 'cerrado' | 'descartado';
+
 export interface BuyerLeadMessage {
   id: string;
   listingId: string;
   listingTitle: string;
+  buyerUserId?: string | null;
   buyerName: string;
   buyerEmail: string;
   buyerPhone: string;
   message: string;
   createdAt: string;
-  status: 'nuevo' | 'contactado' | 'en_negociacion';
+  status: LeadStatus;
+  internalNotes?: string;
+}
+
+export interface CategoryItem {
+  id: string;
+  label: string;
+  icon: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface TestimonialItem {
+  id: string;
+  name: string;
+  role: string;
+  city: string;
+  quote: string;
+  outcome: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface GuideItem {
+  id: string;
+  title: string;
+  category: string;
+  readTime: string;
+  summary: string;
+  content: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface PublishPlan {
+  id: string;
+  name: string;
+  priceMxn: number;
+  priceLabel: string;
+  badge: string;
+  features: string[];
+  isHighlighted: boolean;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface ValuationMultiplier {
+  categoryId: string;
+  label: string;
+  baseMultiplierMonths: number;
+  liquorLicenseBonus: number;
+}
+
+export interface HowItWorksStep {
+  num: string;
+  title: string;
+  desc: string;
+}
+
+export interface PlatformMetric {
+  value: string;
+  label: string;
+  desc: string;
+}
+
+export interface DualCtaContent {
+  buyerBadge: string;
+  buyerTitle: string;
+  buyerDesc: string;
+  buyerBullets: string[];
+  buyerButton: string;
+  sellerBadge: string;
+  sellerTitle: string;
+  sellerDesc: string;
+  sellerBullets: string[];
+  sellerButton: string;
+}
+
+export interface SiteSettings {
+  id: number;
+  brandName: string;
+  logoUrl: string;
+  primaryColor: string;
+  accentColor: string;
+  contactPhone: string;
+  whatsappNumber: string;
+  contactEmail: string;
+  officeAddress: string;
+  footerBio: string;
+  footerDisclaimer: string;
+  heroBadge: string;
+  heroSubBadge: string;
+  heroTitleLine1: string;
+  heroTitleHighlight: string;
+  heroTitleLine2: string;
+  heroSubtitle: string;
+  heroImageUrl: string;
+  heroTrustPoints: string[];
+  howItWorksBadge: string;
+  howItWorksTitle: string;
+  howItWorksSubtitle: string;
+  howItWorksSteps: HowItWorksStep[];
+  howItWorksBannerTitle: string;
+  howItWorksBannerDesc: string;
+  dualCta: DualCtaContent;
+  platformMetrics: PlatformMetric[];
+  privacyPolicy: string;
+  termsOfService: string;
 }
 
 export interface FilterState {

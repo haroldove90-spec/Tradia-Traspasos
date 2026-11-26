@@ -15,13 +15,14 @@ import {
   FileCheck2,
   DollarSign
 } from 'lucide-react';
-import { TraspasoListing, FilterState } from '../types/traspaso';
+import { TraspasoListing, FilterState, CategoryItem } from '../types/traspaso';
 import { TraspasoCard } from './TraspasoCard';
 import { InteractiveMap } from './InteractiveMap';
-import { MEXICAN_STATES, POPULAR_CATEGORIES } from '../data/mockTraspasos';
+import { MEXICAN_STATES } from '../data/mockTraspasos';
 
 interface CatalogViewProps {
   listings: TraspasoListing[];
+  categories: CategoryItem[];
   onSelectListing: (listing: TraspasoListing) => void;
   onToggleFavorite: (id: string) => void;
   favorites: string[];
@@ -32,6 +33,7 @@ interface CatalogViewProps {
 
 export const CatalogView: React.FC<CatalogViewProps> = ({
   listings,
+  categories,
   onSelectListing,
   onToggleFavorite,
   favorites,
@@ -298,14 +300,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               className="w-full text-xs border border-gray-200 rounded-lg p-2 bg-white focus:border-[#F6710C] focus:outline-none"
             >
               <option value="">Todos los Giros</option>
-              <option value="restaurantes">Restaurantes y Bares</option>
-              <option value="cafeterias">Cafeterías y Panaderías</option>
-              <option value="talleres">Servicios Automotrices</option>
-              <option value="farmacias">Farmacias y Salud</option>
-              <option value="abarrotes">Abarrotes y Tiendas</option>
-              <option value="franquicias">Franquicias Comerciales</option>
-              <option value="belleza_spa">Salud, Belleza y Spas</option>
-              <option value="retail">Retail y Moda</option>
+              {categories.filter((c) => c.active).map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
             </select>
           </div>
 
@@ -602,12 +599,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   className="w-full text-xs border border-gray-200 rounded-lg p-2.5"
                 >
                   <option value="">Todos los Giros</option>
-                  <option value="restaurantes">Restaurantes</option>
-                  <option value="cafeterias">Cafeterías</option>
-                  <option value="talleres">Automotriz</option>
-                  <option value="farmacias">Farmacias</option>
-                  <option value="abarrotes">Abarrotes</option>
-                  <option value="franquicias">Franquicias</option>
+                  {categories.filter((c) => c.active).map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
                 </select>
               </div>
 

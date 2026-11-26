@@ -26,6 +26,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: false,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Máquina La Marzocco Linea PB 2 Grupos + Molinos Mahlkönig',
       'Horno de convección panadero Rational con bandejero',
@@ -87,6 +88,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: true,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Licencia de funcionamiento con impacto zonal y venta de alcoholes vigente',
       'Cocina industrial completa: Estufa 6 quemadores, plancha de cromo, freidoras dobles, salamandra',
@@ -148,6 +150,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: false,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       '2 Elevadores hidráulicos de dos postes BendPak 10,000 lbs',
       'Cabina con control de polvo y filtro HEPA para coating cerámico',
@@ -208,6 +211,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: false,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Inventario a valor de costo de $650,000 MXN incluido en el precio',
       'Licencia sanitaria COFEPRIS vigente para venta de fármacos fracción IV, V y VI',
@@ -268,6 +272,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: false,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Derecho de franquicia pagado por 6 años restantes (sin costo de entrada)',
       'Licencia de alcohol con venta de cerveza y licor en alimentos',
@@ -328,6 +333,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: false,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Inventario base valorado en $320,000 MXN',
       '4 Vitrinas refrigeradas Torrey para carnes frías y lácteos',
@@ -388,6 +394,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: true,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Equipo Láser de Diodo de 3 longitudes de onda (755/808/1064nm)',
       'Máquina Hydrafacial original con consumibles para 6 meses',
@@ -448,6 +455,7 @@ export const INITIAL_LISTINGS: TraspasoListing[] = [
       isConfidentialLocation: false,
     },
     operationStatus: 'activa',
+    status: 'activo',
     includedAssets: [
       'Mobiliario de exhibición en herrería dorada mate y maderas finas',
       'Inventario en consignación y stock propio valorado en $180,000 MXN',

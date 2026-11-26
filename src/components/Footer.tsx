@@ -1,18 +1,10 @@
 import React, { useState } from 'react';
-import { 
-  Building2, 
-  ShieldCheck, 
-  MapPin, 
-  Phone, 
-  Mail, 
-  Calculator, 
-  HelpCircle, 
-  Lock,
-  ArrowUpRight
-} from 'lucide-react';
-import { MEXICAN_STATES } from '../data/mockTraspasos';
+import { ShieldCheck, MapPin, Phone, Mail, Calculator } from 'lucide-react';
+import { CategoryItem, SiteSettings } from '../types/traspaso';
 
 interface FooterProps {
+  settings: SiteSettings;
+  categories: CategoryItem[];
   onNavigate: (view: string) => void;
   onOpenLegal: (tab: 'faq' | 'guias' | 'privacidad' | 'terminos') => void;
   onOpenValuation: () => void;
@@ -20,44 +12,45 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({
+  settings,
+  categories,
   onNavigate,
   onOpenLegal,
   onOpenValuation,
   onSelectCategory,
 }) => {
   const [imgError, setImgError] = useState(false);
+  const activeCategories = categories.filter((c) => c.active).slice(0, 6);
 
   return (
     <footer className="bg-[#0F1014] text-white border-t border-white/10 pt-16 pb-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Top 4-Column Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 pb-12 border-b border-white/10">
-          
           {/* Col 1: Brand & Bio */}
           <div className="lg:col-span-2 space-y-4">
             <div className="flex items-center gap-3">
-              {!imgError ? (
+              {!imgError && settings.logoUrl ? (
                 <img
-                  src="https://daloocomercializadora.com.mx/tradialogo.png"
-                  alt="Traspasa Logo"
+                  src={settings.logoUrl}
+                  alt={settings.brandName}
+                  referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
                   className="h-10 w-auto object-contain max-w-[190px]"
                 />
               ) : (
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded bg-[#F6710C] flex items-center justify-center font-bold text-white text-base">
-                    T
+                    {settings.brandName.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-lg font-bold tracking-tight text-white">
-                    TRASPASA<span className="text-[#F6710C]">.COM</span>
+                    {settings.brandName}
                   </span>
                 </div>
               )}
             </div>
 
             <p className="text-xs text-gray-400 leading-relaxed max-w-sm">
-              La plataforma de referencia en México para la compra, venta y cesión transparente de negocios en marcha, franquicias y locales equipados. Conectamos propietarios con inversionistas serios.
+              {settings.footerBio}
             </p>
 
             <div className="flex items-center gap-2 text-xs text-emerald-400">
@@ -68,97 +61,44 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="pt-2 text-xs text-gray-400 space-y-1">
               <div className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-[#F6710C]" />
-                <span>Paseo de la Reforma 483, Cuauhtémoc, CDMX</span>
+                <span>{settings.officeAddress}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-[#F6710C]" />
-                <span>Atención: +52 (55) 4182-9033</span>
+                <span>Atención: {settings.contactPhone}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Mail className="w-3.5 h-3.5 text-[#F6710C]" />
-                <span>contacto@traspasa.com.mx</span>
+                <span>{settings.contactEmail}</span>
               </div>
             </div>
           </div>
 
           {/* Col 2: Giros Populares */}
           <div>
-            <h4 className="text-xs uppercase font-bold tracking-wider text-[#F6710C] mb-3">
+            <h4 className="text-xs font-bold tracking-wide text-[#F6710C] mb-3">
               Giros Comerciales
             </h4>
             <ul className="space-y-2 text-xs text-gray-300">
-              <li>
-                <button
-                  onClick={() => {
-                    onSelectCategory('restaurantes');
-                    onNavigate('catalog');
-                  }}
-                  className="hover:text-[#F6710C] transition-colors"
-                >
-                  Restaurantes y Bares
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    onSelectCategory('cafeterias');
-                    onNavigate('catalog');
-                  }}
-                  className="hover:text-[#F6710C] transition-colors"
-                >
-                  Cafeterías y Panaderías
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    onSelectCategory('talleres');
-                    onNavigate('catalog');
-                  }}
-                  className="hover:text-[#F6710C] transition-colors"
-                >
-                  Talleres y Detailing
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    onSelectCategory('farmacias');
-                    onNavigate('catalog');
-                  }}
-                  className="hover:text-[#F6710C] transition-colors"
-                >
-                  Farmacias y Salud
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    onSelectCategory('abarrotes');
-                    onNavigate('catalog');
-                  }}
-                  className="hover:text-[#F6710C] transition-colors"
-                >
-                  Tiendas de Abarrotes
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    onSelectCategory('franquicias');
-                    onNavigate('catalog');
-                  }}
-                  className="hover:text-[#F6710C] transition-colors"
-                >
-                  Franquicias Acreditadas
-                </button>
-              </li>
+              {activeCategories.map((c) => (
+                <li key={c.id}>
+                  <button
+                    onClick={() => {
+                      onSelectCategory(c.id);
+                      onNavigate('catalog');
+                    }}
+                    className="hover:text-[#F6710C] transition-colors text-left"
+                  >
+                    {c.label}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
 
           {/* Col 3: Principales Estados */}
           <div>
-            <h4 className="text-xs uppercase font-bold tracking-wider text-[#F6710C] mb-3">
+            <h4 className="text-xs font-bold tracking-wide text-[#F6710C] mb-3">
               Traspasos por Estado
             </h4>
             <ul className="space-y-2 text-xs text-gray-300">
@@ -197,7 +137,7 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Col 4: Recursos & Legal */}
           <div>
-            <h4 className="text-xs uppercase font-bold tracking-wider text-[#F6710C] mb-3">
+            <h4 className="text-xs font-bold tracking-wide text-[#F6710C] mb-3">
               Recursos & Legal
             </h4>
             <ul className="space-y-2 text-xs text-gray-300">
@@ -229,24 +169,21 @@ export const Footer: React.FC<FooterProps> = ({
               </li>
               <li>
                 <button onClick={() => onNavigate('dashboard')} className="hover:text-[#F6710C] transition-colors">
-                  Panel de Broker & Propietario
+                  Panel Administrador / CMS
                 </button>
               </li>
             </ul>
           </div>
-
         </div>
 
-        {/* Bottom Legal Disclaimer & Copyright */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-[11px] text-gray-500">
           <div>
-            © {new Date().getFullYear()} Traspasa México S.A.P.I. de C.V. Todos los derechos reservados.
+            © {new Date().getFullYear()} {settings.brandName}. Todos los derechos reservados.
           </div>
           <div className="text-center md:text-right max-w-xl text-gray-400">
-            Traspasa.com es una plataforma publicitaria y tecnológica. Las auditorías contables finales y negociaciones de contratos de arrendamiento son responsabilidad de las partes contratantes.
+            {settings.footerDisclaimer}
           </div>
         </div>
-
       </div>
     </footer>
   );

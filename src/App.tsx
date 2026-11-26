@@ -1,6 +1,56 @@
-import React, { useState, useEffect } from 'react';
-import { TraspasoListing, UserRole, BuyerLeadMessage } from './types/traspaso';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  TraspasoListing,
+  BuyerLeadMessage,
+  SiteSettings,
+  CategoryItem,
+  TestimonialItem,
+  FaqItem,
+  GuideItem,
+  PublishPlan,
+  ValuationMultiplier,
+  UserProfile,
+  LeadStatus,
+  UserRole,
+} from './types/traspaso';
 import { INITIAL_LISTINGS } from './data/mockTraspasos';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_FAQS,
+  DEFAULT_GUIDES,
+  DEFAULT_PLANS,
+  DEFAULT_SITE_SETTINGS,
+  DEFAULT_TESTIMONIALS,
+  DEFAULT_VALUATION_MULTIPLIERS,
+} from './data/defaultCmsData';
+import { supabase } from './lib/supabase';
+import {
+  createLeadDb,
+  deleteCategoryDb,
+  deleteFaqDb,
+  deleteGuideDb,
+  deleteLeadDb,
+  deleteListingDb,
+  deleteTestimonialDb,
+  fetchAllProfiles,
+  fetchInitialAppData,
+  fetchLeadsDb,
+  fetchUserFavoritesDb,
+  fetchUserProfile,
+  patchListingFieldsDb,
+  saveSiteSettingsDb,
+  toggleFavoriteDb,
+  updateLeadDb,
+  updateUserRoleDb,
+  upsertCategoryDb,
+  upsertFaqDb,
+  upsertGuideDb,
+  upsertListingDb,
+  upsertPlanDb,
+  upsertTestimonialDb,
+  upsertValuationMultiplierDb,
+} from './services/supabaseData';
+
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { FeaturedSection } from './components/FeaturedSection';
@@ -14,11 +64,32 @@ import { ListingDetailModal } from './components/ListingDetailModal';
 import { PublishWizardModal } from './components/PublishWizardModal';
 import { ValuationCalculatorModal } from './components/ValuationCalculatorModal';
 import { LegalAndGuidesModal } from './components/LegalAndGuidesModal';
+import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'home' | 'catalog' | 'how_it_works' | 'dashboard' | 'legal'>('home');
+  const [currentView, setCurrentView] = useState<'home' | 'catalog' | 'how_it_works' | 'dashboard'>('home');
+
+  // Supabase connection & CMS data state
+  const [dbConnected, setDbConnected] = useState(false);
+  const [schemaMissing, setSchemaMissing] = useState(false);
+  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [categories, setCategories] = useState<CategoryItem[]>(DEFAULT_CATEGORIES);
   const [listings, setListings] = useState<TraspasoListing[]>(INITIAL_LISTINGS);
+  const [testimonials, setTestimonials] = useState<TestimonialItem[]>(DEFAULT_TESTIMONIALS);
+  const [faqs, setFaqs] = useState<FaqItem[]>(DEFAULT_FAQS);
+  const [guides, setGuides] = useState<GuideItem[]>(DEFAULT_GUIDES);
+  const [plans, setPlans] = useState<PublishPlan[]>(DEFAULT_PLANS);
+  const [valuationMultipliers, setValuationMultipliers] = useState<ValuationMultiplier[]>(
+    DEFAULT_VALUATION_MULTIPLIERS
+  );
+
+  // Auth & Role State
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [leads, setLeads] = useState<BuyerLeadMessage[]>([]);
+
+  // Search filters handoff
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [searchState, setSearchState] = useState<string>('');
@@ -27,49 +98,290 @@ export default function App() {
   const [favorites, setFavorites] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('traspasa_favorites');
-      return saved ? JSON.parse(saved) : ['TRP-1092', 'TRP-1088'];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return ['TRP-1092', 'TRP-1088'];
+      return [];
     }
   });
-
-  // Leads
-  const [leads, setLeads] = useState<BuyerLeadMessage[]>([
-    {
-      id: 'lead-1',
-      listingId: 'TRP-1092',
-      listingTitle: 'Cafetería de Especialidad & Panadería Francesa en Roma Norte',
-      buyerName: 'Carlos Mendoza',
-      buyerEmail: 'carlos.mendoza@inversiones.mx',
-      buyerPhone: '5541902233',
-      message: 'Solicito información sobre auditoría de ventas en punto de venta y citas disponibles para inspección.',
-      createdAt: '2026-11-09',
-      status: 'nuevo',
-    }
-  ]);
-
-  // Role (RBAC)
-  const [userRole, setUserRole] = useState<UserRole>('comprador');
 
   // Modals
   const [selectedListing, setSelectedListing] = useState<TraspasoListing | null>(null);
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
   const [isValuationModalOpen, setIsValuationModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'faq' | 'guias' | 'privacidad' | 'terminos' | null>(null);
 
-  // Sync favorites to localStorage
+  const loadAllPublicData = useCallback(async () => {
+    const bundle = await fetchInitialAppData();
+    setDbConnected(bundle.connected);
+    setSchemaMissing(bundle.schemaMissing);
+    setSettings(bundle.settings);
+    setCategories(bundle.categories);
+    setListings(bundle.listings);
+    setTestimonials(bundle.testimonials);
+    setFaqs(bundle.faqs);
+    setGuides(bundle.guides);
+    setPlans(bundle.plans);
+    setValuationMultipliers(bundle.valuationMultipliers);
+  }, []);
+
+  const loadAuthenticatedContext = useCallback(async (userId: string) => {
+    const profile = await fetchUserProfile(userId);
+    setCurrentUser(profile);
+
+    if (profile) {
+      const [userFavs, userLeads] = await Promise.all([
+        fetchUserFavoritesDb(profile.id),
+        fetchLeadsDb(),
+      ]);
+      if (userFavs.length > 0) setFavorites(userFavs);
+      setLeads(userLeads);
+
+      if (profile.role === 'admin') {
+        const profiles = await fetchAllProfiles();
+        setAllUsers(profiles);
+      } else {
+        setAllUsers([]);
+      }
+    }
+  }, []);
+
+  // Bootstrap data & auth listener
+  useEffect(() => {
+    loadAllPublicData();
+
+    if (!supabase) return;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        loadAuthenticatedContext(data.session.user.id);
+      }
+    });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        loadAuthenticatedContext(session.user.id);
+        loadAllPublicData();
+      } else {
+        setCurrentUser(null);
+        setAllUsers([]);
+        setLeads([]);
+      }
+    });
+
+    return () => {
+      authSub.subscription.unsubscribe();
+    };
+  }, [loadAllPublicData, loadAuthenticatedContext]);
+
   useEffect(() => {
     try {
       localStorage.setItem('traspasa_favorites', JSON.stringify(favorites));
-    } catch (e) {
-      console.warn('Could not persist favorites to localStorage', e);
+    } catch {
+      // ignore storage errors
     }
   }, [favorites]);
 
-  const toggleFavorite = (id: string) => {
+  const handleSignOut = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setCurrentUser(null);
+    setAllUsers([]);
+    setLeads([]);
+  };
+
+  const toggleFavorite = async (id: string) => {
+    const isCurrentlyFav = favorites.includes(id);
     setFavorites((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      isCurrentlyFav ? prev.filter((item) => item !== id) : [...prev, id]
     );
+    if (currentUser && dbConnected) {
+      await toggleFavoriteDb(currentUser.id, id, isCurrentlyFav);
+    }
+  };
+
+  // Publicly visible active listings
+  const publicListings = useMemo(
+    () => listings.filter((l) => l.status === 'activo'),
+    [listings]
+  );
+
+  const listingCountsByCategory = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of publicListings) {
+      counts[item.category] = (counts[item.category] || 0) + 1;
+    }
+    return counts;
+  }, [publicListings]);
+
+  // ---------- Handlers connected to Supabase ----------
+
+  const handleSaveListing = async (listing: TraspasoListing) => {
+    if (dbConnected) {
+      const saved = await upsertListingDb(listing);
+      setListings((prev) => {
+        const exists = prev.some((l) => l.id === saved.id);
+        return exists ? prev.map((l) => (l.id === saved.id ? saved : l)) : [saved, ...prev];
+      });
+    } else {
+      setListings((prev) => {
+        const exists = prev.some((l) => l.id === listing.id);
+        return exists ? prev.map((l) => (l.id === listing.id ? listing : l)) : [listing, ...prev];
+      });
+    }
+  };
+
+  const handleDeleteListing = async (id: string) => {
+    if (dbConnected) {
+      await deleteListingDb(id);
+    }
+    setListings((prev) => prev.filter((l) => l.id !== id));
+  };
+
+  const handlePatchListing = async (
+    id: string,
+    dbFields: Record<string, unknown>,
+    localPatch: Partial<TraspasoListing>
+  ) => {
+    if (dbConnected) {
+      await patchListingFieldsDb(id, dbFields);
+    }
+    setListings((prev) => prev.map((l) => (l.id === id ? { ...l, ...localPatch } : l)));
+  };
+
+  const handleSaveSettings = async (updated: SiteSettings) => {
+    if (dbConnected) {
+      await saveSiteSettingsDb(updated);
+    }
+    setSettings(updated);
+  };
+
+  const handleSaveCategory = async (cat: CategoryItem) => {
+    if (dbConnected) {
+      await upsertCategoryDb(cat);
+    }
+    setCategories((prev) => {
+      const exists = prev.some((c) => c.id === cat.id);
+      return exists ? prev.map((c) => (c.id === cat.id ? cat : c)) : [...prev, cat];
+    });
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    if (dbConnected) {
+      await deleteCategoryDb(id);
+    }
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const handleSaveTestimonial = async (item: Omit<TestimonialItem, 'id'> & { id?: string }) => {
+    if (dbConnected) {
+      const saved = await upsertTestimonialDb(item);
+      setTestimonials((prev) => {
+        const exists = prev.some((t) => t.id === saved.id);
+        return exists ? prev.map((t) => (t.id === saved.id ? saved : t)) : [...prev, saved];
+      });
+    } else {
+      const localItem: TestimonialItem = { ...item, id: item.id || `test-${Date.now()}` };
+      setTestimonials((prev) => [...prev, localItem]);
+    }
+  };
+
+  const handleDeleteTestimonial = async (id: string) => {
+    if (dbConnected) await deleteTestimonialDb(id);
+    setTestimonials((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const handleSaveFaq = async (item: Omit<FaqItem, 'id'> & { id?: string }) => {
+    if (dbConnected) {
+      const saved = await upsertFaqDb(item);
+      setFaqs((prev) => {
+        const exists = prev.some((f) => f.id === saved.id);
+        return exists ? prev.map((f) => (f.id === saved.id ? saved : f)) : [...prev, saved];
+      });
+    } else {
+      setFaqs((prev) => [...prev, { ...item, id: item.id || `faq-${Date.now()}` }]);
+    }
+  };
+
+  const handleDeleteFaq = async (id: string) => {
+    if (dbConnected) await deleteFaqDb(id);
+    setFaqs((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const handleSaveGuide = async (item: Omit<GuideItem, 'id'> & { id?: string }) => {
+    if (dbConnected) {
+      const saved = await upsertGuideDb(item);
+      setGuides((prev) => {
+        const exists = prev.some((g) => g.id === saved.id);
+        return exists ? prev.map((g) => (g.id === saved.id ? saved : g)) : [...prev, saved];
+      });
+    } else {
+      setGuides((prev) => [...prev, { ...item, id: item.id || `guide-${Date.now()}` }]);
+    }
+  };
+
+  const handleDeleteGuide = async (id: string) => {
+    if (dbConnected) await deleteGuideDb(id);
+    setGuides((prev) => prev.filter((g) => g.id !== id));
+  };
+
+  const handleSavePlan = async (plan: PublishPlan) => {
+    if (dbConnected) await upsertPlanDb(plan);
+    setPlans((prev) => prev.map((p) => (p.id === plan.id ? plan : p)));
+  };
+
+  const handleSaveMultiplier = async (mult: ValuationMultiplier) => {
+    if (dbConnected) await upsertValuationMultiplierDb(mult);
+    setValuationMultipliers((prev) =>
+      prev.map((m) => (m.categoryId === mult.categoryId ? mult : m))
+    );
+  };
+
+  const handleSendLead = async (leadData: {
+    listingId: string;
+    listingTitle: string;
+    buyerName: string;
+    buyerEmail: string;
+    buyerPhone: string;
+    message: string;
+  }) => {
+    if (dbConnected) {
+      await createLeadDb({
+        ...leadData,
+        buyerUserId: currentUser?.id ?? null,
+      });
+      if (currentUser) {
+        const freshLeads = await fetchLeadsDb();
+        setLeads(freshLeads);
+      }
+    } else {
+      const newLead: BuyerLeadMessage = {
+        id: `lead-${Date.now()}`,
+        ...leadData,
+        createdAt: new Date().toISOString().split('T')[0],
+        status: 'nuevo',
+      };
+      setLeads((prev) => [newLead, ...prev]);
+    }
+  };
+
+  const handleUpdateLead = async (
+    id: string,
+    updates: { status?: LeadStatus; internalNotes?: string }
+  ) => {
+    if (dbConnected) await updateLeadDb(id, updates);
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, ...updates } : l)));
+  };
+
+  const handleDeleteLead = async (id: string) => {
+    if (dbConnected) await deleteLeadDb(id);
+    setLeads((prev) => prev.filter((l) => l.id !== id));
+  };
+
+  const handleUpdateUserRole = async (profileId: string, role: UserRole) => {
+    if (dbConnected) await updateUserRoleDb(profileId, role);
+    setAllUsers((prev) => prev.map((u) => (u.id === profileId ? { ...u, role } : u)));
   };
 
   const handleHeroSearch = (params: { keyword: string; category: string; state: string }) => {
@@ -86,47 +398,19 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handlePublishSuccess = (newListing: TraspasoListing) => {
-    setListings((prev) => [newListing, ...prev]);
-  };
-
-  const handleSendLead = (leadData: {
-    listingId: string;
-    listingTitle: string;
-    buyerName: string;
-    buyerEmail: string;
-    buyerPhone: string;
-    message: string;
-  }) => {
-    const newLead: BuyerLeadMessage = {
-      id: `lead-${Date.now()}`,
-      listingId: leadData.listingId,
-      listingTitle: leadData.listingTitle,
-      buyerName: leadData.buyerName,
-      buyerEmail: leadData.buyerEmail,
-      buyerPhone: leadData.buyerPhone,
-      message: leadData.message,
-      createdAt: new Date().toISOString().split('T')[0],
-      status: 'nuevo',
-    };
-    setLeads((prev) => [newLead, ...prev]);
-  };
-
-  // Similar listings for modal
   const similarListings = selectedListing
-    ? listings
+    ? publicListings
         .filter(
           (l) =>
             l.id !== selectedListing.id &&
-            (l.category === selectedListing.category || l.location.state === selectedListing.location.state)
+            (l.category === selectedListing.category ||
+              l.location.state === selectedListing.location.state)
         )
         .slice(0, 3)
     : [];
 
   return (
     <div className="min-h-screen bg-white text-[#0F1014] flex flex-col font-sans selection:bg-[#F6710C] selection:text-white">
-      
-      {/* Primary Header with #0F1014 and Logo */}
       <Header
         currentView={currentView}
         onNavigate={(view) => {
@@ -139,26 +423,27 @@ export default function App() {
         }}
         onOpenPublish={() => setIsPublishModalOpen(true)}
         onOpenValuation={() => setIsValuationModalOpen(true)}
-        userRole={userRole}
-        onRoleChange={setUserRole}
+        onOpenAuth={() => setIsAuthModalOpen(true)}
+        onSignOut={handleSignOut}
+        currentUser={currentUser}
         favoritesCount={favorites.length}
+        settings={settings}
       />
 
-      {/* Main Body Routing */}
       <main className="flex-1">
         {currentView === 'home' && (
           <>
-            {/* Hero Section */}
             <HeroSection
+              settings={settings}
+              categories={categories}
+              listingCountsByCategory={listingCountsByCategory}
               onSearch={handleHeroSearch}
               onSelectCategory={handleCategorySelect}
               selectedCategory={selectedCategory}
-              onOpenPublish={() => setIsPublishModalOpen(true)}
             />
 
-            {/* Featured Listings Carousel / Grid */}
             <FeaturedSection
-              listings={listings}
+              listings={publicListings}
               onSelectListing={(l) => setSelectedListing(l)}
               onToggleFavorite={toggleFavorite}
               favorites={favorites}
@@ -168,9 +453,8 @@ export default function App() {
               }}
             />
 
-            {/* Recent Listings Section */}
             <RecentListingsSection
-              listings={listings}
+              listings={publicListings}
               onSelectListing={(l) => setSelectedListing(l)}
               onToggleFavorite={toggleFavorite}
               favorites={favorites}
@@ -180,11 +464,10 @@ export default function App() {
               }}
             />
 
-            {/* How It Works Section */}
-            <HowItWorksSection />
+            <HowItWorksSection settings={settings} />
 
-            {/* Dual CTA Section ("Busco Negocio" vs "Quiero Traspasar") */}
             <DualCTASection
+              settings={settings}
               onExploreCatalog={() => {
                 setCurrentView('catalog');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -192,14 +475,14 @@ export default function App() {
               onOpenPublish={() => setIsPublishModalOpen(true)}
             />
 
-            {/* Testimonials & Verified Metrics */}
-            <TestimonialsSection />
+            <TestimonialsSection settings={settings} testimonials={testimonials} />
           </>
         )}
 
         {currentView === 'catalog' && (
           <CatalogView
-            listings={listings}
+            listings={publicListings}
+            categories={categories}
             onSelectListing={(l) => setSelectedListing(l)}
             onToggleFavorite={toggleFavorite}
             favorites={favorites}
@@ -211,8 +494,9 @@ export default function App() {
 
         {currentView === 'how_it_works' && (
           <div className="py-6">
-            <HowItWorksSection />
+            <HowItWorksSection settings={settings} />
             <DualCTASection
+              settings={settings}
               onExploreCatalog={() => {
                 setCurrentView('catalog');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -224,20 +508,48 @@ export default function App() {
 
         {currentView === 'dashboard' && (
           <DashboardView
-            userRole={userRole}
-            onRoleChange={setUserRole}
+            currentUser={currentUser}
+            dbConnected={dbConnected}
+            schemaMissing={schemaMissing}
             listings={listings}
+            categories={categories}
+            settings={settings}
+            testimonials={testimonials}
+            faqs={faqs}
+            guides={guides}
+            plans={plans}
+            valuationMultipliers={valuationMultipliers}
             favorites={favorites}
             leads={leads}
+            allUsers={allUsers}
+            onOpenAuth={() => setIsAuthModalOpen(true)}
             onSelectListing={(l) => setSelectedListing(l)}
             onOpenPublish={() => setIsPublishModalOpen(true)}
             onToggleFavorite={toggleFavorite}
+            onSaveListing={handleSaveListing}
+            onDeleteListing={handleDeleteListing}
+            onPatchListing={handlePatchListing}
+            onSaveSettings={handleSaveSettings}
+            onSaveCategory={handleSaveCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onSaveTestimonial={handleSaveTestimonial}
+            onDeleteTestimonial={handleDeleteTestimonial}
+            onSaveFaq={handleSaveFaq}
+            onDeleteFaq={handleDeleteFaq}
+            onSaveGuide={handleSaveGuide}
+            onDeleteGuide={handleDeleteGuide}
+            onSavePlan={handleSavePlan}
+            onSaveMultiplier={handleSaveMultiplier}
+            onUpdateLead={handleUpdateLead}
+            onDeleteLead={handleDeleteLead}
+            onUpdateUserRole={handleUpdateUserRole}
           />
         )}
       </main>
 
-      {/* Primary Footer */}
       <Footer
+        settings={settings}
+        categories={categories}
         onNavigate={(view) => {
           setCurrentView(view as any);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -247,7 +559,6 @@ export default function App() {
         onSelectCategory={handleCategorySelect}
       />
 
-      {/* Modal 1: Ficha Técnica de Detalle */}
       {selectedListing && (
         <ListingDetailModal
           listing={selectedListing}
@@ -260,17 +571,20 @@ export default function App() {
         />
       )}
 
-      {/* Modal 2: Asistente Wizard de Publicación */}
       {isPublishModalOpen && (
         <PublishWizardModal
+          categories={categories}
+          plans={plans}
+          currentUser={currentUser}
+          onOpenAuth={() => setIsAuthModalOpen(true)}
           onClose={() => setIsPublishModalOpen(false)}
-          onPublishSuccess={handlePublishSuccess}
+          onPublishSuccess={handleSaveListing}
         />
       )}
 
-      {/* Modal 3: Calculadora de Valuación de Negocio */}
       {isValuationModalOpen && (
         <ValuationCalculatorModal
+          multipliers={valuationMultipliers}
           onClose={() => setIsValuationModalOpen(false)}
           onOpenPublish={() => {
             setIsValuationModalOpen(false);
@@ -279,14 +593,25 @@ export default function App() {
         />
       )}
 
-      {/* Modal 4: Legal, FAQ y Guías */}
       {legalModalTab && (
         <LegalAndGuidesModal
           onClose={() => setLegalModalTab(null)}
           defaultTab={legalModalTab}
+          settings={settings}
+          faqs={faqs}
+          guides={guides}
         />
       )}
 
+      {isAuthModalOpen && (
+        <AuthModal
+          onClose={() => setIsAuthModalOpen(false)}
+          onAuthSuccess={() => {
+            loadAllPublicData();
+            setCurrentView('dashboard');
+          }}
+        />
+      )}
     </div>
   );
 }

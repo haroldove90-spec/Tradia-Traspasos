@@ -38,7 +38,7 @@ interface ListingDetailModalProps {
     buyerEmail: string;
     buyerPhone: string;
     message: string;
-  }) => void;
+  }) => Promise<void> | void;
 }
 
 export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
@@ -62,6 +62,8 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
     `Hola, me interesa obtener más información sobre el traspaso "${listing.title}" (ID: ${listing.id}). Me gustaría saber si las ventas son auditables y si es posible agendar una visita.`
   );
   const [hasCaptcha, setHasCaptcha] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   const formatMoney = (val: number) => {
     return new Intl.NumberFormat('es-MX', {
@@ -77,21 +79,29 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const handleContactSubmit = (e: React.FormEvent) => {
+  const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!hasCaptcha) {
-      alert('Por favor confirma la casilla de verificación de seguridad anti-spam.');
+      setFormError('Por favor confirma la casilla de verificación de seguridad anti-spam.');
       return;
     }
-    onSendLead({
-      listingId: listing.id,
-      listingTitle: listing.title,
-      buyerName,
-      buyerEmail,
-      buyerPhone,
-      message,
-    });
-    setFormSent(true);
+    setSending(true);
+    try {
+      await onSendLead({
+        listingId: listing.id,
+        listingTitle: listing.title,
+        buyerName,
+        buyerEmail,
+        buyerPhone,
+        message,
+      });
+      setFormSent(true);
+    } catch (err: any) {
+      setFormError(err?.message || 'No se pudo enviar la consulta. Intenta nuevamente.');
+    } finally {
+      setSending(false);
+    }
   };
 
   const generateWhatsAppUrl = () => {
@@ -559,9 +569,16 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
                     <span className="text-[10px] text-gray-500 font-mono">Protected by Turnstile</span>
                   </div>
 
+                  {formError && (
+                    <div className="bg-red-500/20 border border-red-400/40 text-red-200 text-xs rounded-lg p-3">
+                      {formError}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full flex items-center justify-center gap-2 bg-[#F6710C] hover:bg-[#e06206] text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all text-sm"
+                    disabled={sending}
+                    className="w-full flex items-center justify-center gap-2 bg-[#F6710C] hover:bg-[#e06206] disabled:opacity-60 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all text-sm"
                   >
                     <Send className="w-4 h-4" />
                     Enviar Consulta Confidencial
