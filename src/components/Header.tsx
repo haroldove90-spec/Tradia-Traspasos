@@ -10,6 +10,7 @@ import {
   LogIn,
   LogOut,
   UserCheck,
+  ClipboardList,
 } from 'lucide-react';
 import { SiteSettings, UserProfile } from '../types/traspaso';
 
@@ -112,6 +113,17 @@ export const Header: React.FC<HeaderProps> = ({
               <ShieldCheck className="w-4 h-4 text-gray-400" />
               Proceso Seguro
             </button>
+            {settings.formsConfig?.enabled !== false && (
+              <button
+                onClick={() => onNavigate('forms')}
+                className={`flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 hover:text-[#F6710C] ${
+                  currentView === 'forms' ? 'text-[#F6710C] font-semibold' : 'text-gray-200'
+                }`}
+              >
+                <ClipboardList className="w-4 h-4 text-[#F6710C]" />
+                Formularios
+              </button>
+            )}
             <button
               onClick={onOpenValuation}
               className="flex items-center gap-1.5 text-gray-200 hover:text-[#F6710C] transition-colors whitespace-nowrap shrink-0"
@@ -235,6 +247,17 @@ export const Header: React.FC<HeaderProps> = ({
             >
               Cómo Funciona el Traspaso Seguro
             </button>
+            {settings.formsConfig?.enabled !== false && (
+              <button
+                onClick={() => {
+                  onNavigate('forms');
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full text-left px-3 py-2 rounded-md text-sm font-medium text-gray-200 hover:bg-white/10 hover:text-[#F6710C]"
+              >
+                Formularios (Clasificados, Buscador y Traspaso)
+              </button>
+            )}
             <button
               onClick={() => {
                 onOpenValuation();

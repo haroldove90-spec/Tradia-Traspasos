@@ -3,6 +3,9 @@ import {
   BuyerLeadMessage,
   CategoryItem,
   FaqItem,
+  FormSubmissionItem,
+  FormSubmissionStatus,
+  FormSubmissionType,
   GuideItem,
   HeroSlide,
   LeadStatus,
@@ -17,6 +20,7 @@ import {
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_FAQS,
+  DEFAULT_FORMS_CONFIG,
   DEFAULT_GUIDES,
   DEFAULT_PLANS,
   DEFAULT_SITE_SETTINGS,
@@ -217,6 +221,17 @@ function mapSettingsFromDb(row: any): SiteSettings {
             label: String(row.whatsapp_widget.label || DEFAULT_SITE_SETTINGS.whatsappWidget.label),
           }
         : DEFAULT_SITE_SETTINGS.whatsappWidget,
+    formsConfig:
+      row.forms_config && typeof row.forms_config === 'object' && 'whatsappNumber' in row.forms_config
+        ? {
+            ...DEFAULT_FORMS_CONFIG,
+            ...row.forms_config,
+            packages:
+              Array.isArray(row.forms_config.packages) && row.forms_config.packages.length > 0
+                ? row.forms_config.packages
+                : DEFAULT_FORMS_CONFIG.packages,
+          }
+        : DEFAULT_FORMS_CONFIG,
     howItWorksBadge: row.how_it_works_badge || DEFAULT_SITE_SETTINGS.howItWorksBadge,
     howItWorksTitle: row.how_it_works_title || DEFAULT_SITE_SETTINGS.howItWorksTitle,
     howItWorksSubtitle: row.how_it_works_subtitle || DEFAULT_SITE_SETTINGS.howItWorksSubtitle,
@@ -269,6 +284,7 @@ function mapSettingsToDb(s: SiteSettings) {
     contact_links: s.contactLinks.map((l) => ({ ...l, url: sanitizeUrl(l.url, '') })),
     social_links: s.socialLinks.map((soc) => ({ ...soc, url: sanitizeUrl(soc.url, '') })),
     whatsapp_widget: s.whatsappWidget,
+    forms_config: s.formsConfig,
     how_it_works_badge: s.howItWorksBadge,
     how_it_works_title: s.howItWorksTitle,
     how_it_works_subtitle: s.howItWorksSubtitle,
@@ -609,10 +625,22 @@ export async function patchListingFieldsDb(id: string, fields: Record<string, un
 
 export async function saveSiteSettingsDb(settings: SiteSettings) {
   if (!supabase) throw new Error('Supabase no configurado');
+  const payload = mapSettingsToDb(settings);
   const { error } = await supabase
     .from('site_settings')
-    .upsert(mapSettingsToDb(settings), { onConflict: 'id' });
-  if (error) throw error;
+    .upsert(payload, { onConflict: 'id' });
+  if (error) {
+    // Graceful fallback if forms_config column has not been added via SQL yet
+    if ((error.message || '').toLowerCase().includes('forms_config')) {
+      const { forms_config: _ignored, ...legacyPayload } = payload;
+      const retry = await supabase
+        .from('site_settings')
+        .upsert(legacyPayload, { onConflict: 'id' });
+      if (retry.error) throw retry.error;
+      return;
+    }
+    throw error;
+  }
 }
 
 // ---------- Categories CRUD ----------
@@ -857,3 +885,83 @@ export async function toggleFavoriteDb(userId: string, listingId: string, curren
     await supabase.from('favorites').upsert({ user_id: userId, listing_id: listingId });
   }
 }
+
+// ---------- Form Submissions (Clasificados / Buscador / Traspaso) ----------
+
+function mapFormSubmissionFromDb(row: any): FormSubmissionItem {
+  return {
+    id: row.id,
+    formType: row.form_type as FormSubmissionType,
+    contactName: row.contact_name || '',
+    whatsapp: row.whatsapp || '',
+    titleOrBusiness: row.title_or_business || '',
+    zoneOrLocation: row.zone_or_location || '',
+    packageSelected: row.package_selected || '',
+    summaryText: row.summary_text || '',
+    payload: row.payload && typeof row.payload === 'object' ? row.payload : {},
+    status: (row.status || 'nuevo') as FormSubmissionStatus,
+    internalNotes: row.internal_notes || '',
+    createdAt: row.created_at ? String(row.created_at).split('T')[0] : '',
+  };
+}
+
+export async function createFormSubmissionDb(input: {
+  formType: FormSubmissionType;
+  contactName: string;
+  whatsapp: string;
+  titleOrBusiness: string;
+  zoneOrLocation: string;
+  packageSelected: string;
+  summaryText: string;
+  payload: Record<string, unknown>;
+}): Promise<FormSubmissionItem | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('form_submissions').insert({
+    form_type: input.formType,
+    contact_name: input.contactName.trim(),
+    whatsapp: input.whatsapp.trim(),
+    title_or_business: input.titleOrBusiness.trim(),
+    zone_or_location: input.zoneOrLocation.trim(),
+    package_selected: input.packageSelected.trim(),
+    summary_text: input.summaryText,
+    payload: input.payload,
+    status: 'nuevo',
+  });
+  if (error) throw error;
+  return {
+    id: `sub-${Date.now()}`,
+    ...input,
+    status: 'nuevo',
+    internalNotes: '',
+    createdAt: new Date().toISOString().split('T')[0],
+  };
+}
+
+export async function fetchFormSubmissionsDb(): Promise<FormSubmissionItem[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('form_submissions')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error || !data) return [];
+  return data.map(mapFormSubmissionFromDb);
+}
+
+export async function updateFormSubmissionDb(
+  id: string,
+  updates: { status?: FormSubmissionStatus; internalNotes?: string }
+) {
+  if (!supabase) throw new Error('Supabase no configurado');
+  const payload: Record<string, unknown> = {};
+  if (updates.status !== undefined) payload.status = updates.status;
+  if (updates.internalNotes !== undefined) payload.internal_notes = updates.internalNotes;
+  const { error } = await supabase.from('form_submissions').update(payload).eq('id', id);
+  if (error) throw error;
+}
+
+export async function deleteFormSubmissionDb(id: string) {
+  if (!supabase) throw new Error('Supabase no configurado');
+  const { error } = await supabase.from('form_submissions').delete().eq('id', id);
+  if (error) throw error;
+}
+

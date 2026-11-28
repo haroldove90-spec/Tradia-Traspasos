@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   contact_links JSONB NOT NULL DEFAULT '[]'::jsonb,
   social_links JSONB NOT NULL DEFAULT '[]'::jsonb,
   whatsapp_widget JSONB NOT NULL DEFAULT '{}'::jsonb,
+  forms_config JSONB NOT NULL DEFAULT '{}'::jsonb,
   how_it_works_badge TEXT NOT NULL DEFAULT 'Garantía de Transparencia Jurídica',
   how_it_works_title TEXT NOT NULL DEFAULT 'Cómo Funciona el Traspaso Seguro',
   how_it_works_subtitle TEXT NOT NULL DEFAULT '',
@@ -183,6 +184,7 @@ ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS contact_emails JSONB N
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS contact_links JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS social_links JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS whatsapp_widget JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS forms_config JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 DROP TRIGGER IF EXISTS trg_site_settings_updated_at ON public.site_settings;
 CREATE TRIGGER trg_site_settings_updated_at
@@ -601,13 +603,63 @@ BEGIN
 END $$;
 
 -- ============================================================================
+-- 10a. TABLA DE SOLICITUDES DE FORMULARIOS TRADIA (CLASIFICADOS / BUSCADOR / TRASPASO)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.form_submissions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  form_type TEXT NOT NULL CHECK (form_type IN ('clasificado', 'buscador', 'traspaso')),
+  contact_name TEXT NOT NULL DEFAULT '',
+  whatsapp TEXT NOT NULL DEFAULT '',
+  title_or_business TEXT NOT NULL DEFAULT '',
+  zone_or_location TEXT NOT NULL DEFAULT '',
+  package_selected TEXT NOT NULL DEFAULT '',
+  summary_text TEXT NOT NULL DEFAULT '',
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'nuevo' CHECK (status IN ('nuevo', 'en_seguimiento', 'cerrado', 'descartado')),
+  internal_notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_form_submissions_type ON public.form_submissions(form_type);
+CREATE INDEX IF NOT EXISTS idx_form_submissions_status ON public.form_submissions(status);
+CREATE INDEX IF NOT EXISTS idx_form_submissions_created_at ON public.form_submissions(created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_form_submissions_updated_at ON public.form_submissions;
+CREATE TRIGGER trg_form_submissions_updated_at
+  BEFORE UPDATE ON public.form_submissions
+  FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+ALTER TABLE public.form_submissions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "form_submissions_public_insert" ON public.form_submissions;
+CREATE POLICY "form_submissions_public_insert"
+  ON public.form_submissions FOR INSERT
+  WITH CHECK (true);
+
+DROP POLICY IF EXISTS "form_submissions_admin_select" ON public.form_submissions;
+CREATE POLICY "form_submissions_admin_select"
+  ON public.form_submissions FOR SELECT
+  USING (public.is_admin());
+
+DROP POLICY IF EXISTS "form_submissions_admin_update" ON public.form_submissions;
+CREATE POLICY "form_submissions_admin_update"
+  ON public.form_submissions FOR UPDATE
+  USING (public.is_admin());
+
+DROP POLICY IF EXISTS "form_submissions_admin_delete" ON public.form_submissions;
+CREATE POLICY "form_submissions_admin_delete"
+  ON public.form_submissions FOR DELETE
+  USING (public.is_admin());
+
+-- ============================================================================
 -- 10b. PERMISOS EXPLÍCITOS (GRANT) PARA POSTGREST (ROLES ANON Y AUTHENTICATED)
 -- Necesario en proyectos Supabase nuevos para evitar error 401 / 42501
 -- ("permission denied for table ..."). Todas las tablas siguen protegidas por RLS.
 -- ============================================================================
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 
--- Permisos de lectura pública y envío de leads para visitantes (anon)
+-- Permisos de lectura pública y envío de leads/formularios para visitantes (anon)
 GRANT SELECT ON TABLE
   public.site_settings,
   public.categories,
@@ -619,7 +671,7 @@ GRANT SELECT ON TABLE
   public.valuation_multipliers
 TO anon;
 
-GRANT INSERT ON TABLE public.leads TO anon;
+GRANT INSERT ON TABLE public.leads, public.form_submissions TO anon;
 
 -- Permisos completos gobernados por RLS para usuarios autenticados y admins
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;

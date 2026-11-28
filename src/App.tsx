@@ -13,6 +13,9 @@ import {
   LeadStatus,
   UserRole,
   HeroSlide,
+  FormSubmissionItem,
+  FormSubmissionStatus,
+  FormSubmissionType,
 } from './types/traspaso';
 import { INITIAL_LISTINGS } from './data/mockTraspasos';
 import {
@@ -27,14 +30,17 @@ import {
 import { supabase } from './lib/supabase';
 import {
   buildProfileFromAuthUser,
+  createFormSubmissionDb,
   createLeadDb,
   deleteCategoryDb,
   deleteFaqDb,
+  deleteFormSubmissionDb,
   deleteGuideDb,
   deleteLeadDb,
   deleteListingDb,
   deleteTestimonialDb,
   fetchAllProfiles,
+  fetchFormSubmissionsDb,
   fetchInitialAppData,
   fetchLeadsDb,
   fetchUserFavoritesDb,
@@ -43,6 +49,7 @@ import {
   saveSiteSettingsDb,
   SupabaseAuthUserLike,
   toggleFavoriteDb,
+  updateFormSubmissionDb,
   updateLeadDb,
   updateOwnProfileDb,
   updateUserRoleDb,
@@ -72,9 +79,11 @@ import { ValuationCalculatorModal } from './components/ValuationCalculatorModal'
 import { LegalAndGuidesModal } from './components/LegalAndGuidesModal';
 import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
+import { TradiaFormsView } from './components/TradiaFormsView';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'home' | 'catalog' | 'how_it_works' | 'dashboard'>('home');
+  const [currentView, setCurrentView] = useState<'home' | 'catalog' | 'how_it_works' | 'forms' | 'dashboard'>('home');
+  const [activeFormTab, setActiveFormTab] = useState<FormSubmissionType>('clasificado');
 
   // Supabase connection & CMS data state
   const [dbConnected, setDbConnected] = useState(false);
@@ -95,6 +104,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [leads, setLeads] = useState<BuyerLeadMessage[]>([]);
+  const [formSubmissions, setFormSubmissions] = useState<FormSubmissionItem[]>([]);
 
   // Search filters handoff
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -155,10 +165,15 @@ export default function App() {
       setLeads(userLeads);
 
       if (resolvedProfile.role === 'admin') {
-        const profiles = await fetchAllProfiles();
+        const [profiles, subs] = await Promise.all([
+          fetchAllProfiles(),
+          fetchFormSubmissionsDb(),
+        ]);
         setAllUsers(profiles);
+        setFormSubmissions(subs);
       } else {
         setAllUsers([]);
+        setFormSubmissions([]);
       }
     }
   }, []);
@@ -183,6 +198,7 @@ export default function App() {
         setCurrentUser(null);
         setAllUsers([]);
         setLeads([]);
+        setFormSubmissions([]);
       }
     });
 
@@ -206,6 +222,7 @@ export default function App() {
     setCurrentUser(null);
     setAllUsers([]);
     setLeads([]);
+    setFormSubmissions([]);
     if (currentView === 'dashboard') {
       setCurrentView('home');
     }
@@ -427,6 +444,58 @@ export default function App() {
     setLeads((prev) => prev.filter((l) => l.id !== id));
   };
 
+  const handleSubmitTradiaForm = async (input: {
+    formType: FormSubmissionType;
+    contactName: string;
+    whatsapp: string;
+    titleOrBusiness: string;
+    zoneOrLocation: string;
+    packageSelected: string;
+    summaryText: string;
+    payload: Record<string, unknown>;
+  }): Promise<{ savedToDb: boolean }> => {
+    if (dbConnected) {
+      try {
+        await createFormSubmissionDb(input);
+        if (currentUser?.role === 'admin') {
+          const fresh = await fetchFormSubmissionsDb();
+          setFormSubmissions(fresh);
+        }
+        return { savedToDb: true };
+      } catch {
+        // Fallback to local state so WhatsApp flow still completes cleanly
+      }
+    }
+    const localItem: FormSubmissionItem = {
+      id: `sub-${Date.now()}`,
+      ...input,
+      status: 'nuevo',
+      internalNotes: '',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    setFormSubmissions((prev) => [localItem, ...prev]);
+    return { savedToDb: false };
+  };
+
+  const handleUpdateFormSubmission = async (
+    id: string,
+    updates: { status?: FormSubmissionStatus; internalNotes?: string }
+  ) => {
+    if (dbConnected) await updateFormSubmissionDb(id, updates);
+    setFormSubmissions((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
+  };
+
+  const handleDeleteFormSubmission = async (id: string) => {
+    if (dbConnected) await deleteFormSubmissionDb(id);
+    setFormSubmissions((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const handleOpenFormTab = (tab: FormSubmissionType) => {
+    setActiveFormTab(tab);
+    setCurrentView('forms');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleUpdateUserRole = async (profileId: string, role: UserRole) => {
     if (dbConnected) await updateUserRoleDb(profileId, role);
     setAllUsers((prev) => prev.map((u) => (u.id === profileId ? { ...u, role } : u)));
@@ -589,6 +658,14 @@ export default function App() {
           </div>
         )}
 
+        {currentView === 'forms' && (
+          <TradiaFormsView
+            settings={settings}
+            initialTab={activeFormTab}
+            onSubmitForm={handleSubmitTradiaForm}
+          />
+        )}
+
         {currentView === 'dashboard' && (
           <DashboardView
             currentUser={currentUser}
@@ -605,6 +682,7 @@ export default function App() {
             valuationMultipliers={valuationMultipliers}
             favorites={favorites}
             leads={leads}
+            formSubmissions={formSubmissions}
             allUsers={allUsers}
             onOpenAuth={() => setIsAuthModalOpen(true)}
             onSelectListing={(l) => setSelectedListing(l)}
@@ -626,6 +704,8 @@ export default function App() {
             onSaveMultiplier={handleSaveMultiplier}
             onUpdateLead={handleUpdateLead}
             onDeleteLead={handleDeleteLead}
+            onUpdateFormSubmission={handleUpdateFormSubmission}
+            onDeleteFormSubmission={handleDeleteFormSubmission}
             onUpdateUserRole={handleUpdateUserRole}
             onUpdateOwnProfile={handleUpdateOwnProfile}
           />
@@ -646,6 +726,7 @@ export default function App() {
         onOpenLegal={(tab) => setLegalModalTab(tab)}
         onOpenValuation={() => setIsValuationModalOpen(true)}
         onSelectCategory={handleCategorySelect}
+        onOpenFormTab={handleOpenFormTab}
       />
 
       {/* Customizable Floating WhatsApp Button */}

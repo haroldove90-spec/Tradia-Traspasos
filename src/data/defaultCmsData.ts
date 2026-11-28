@@ -1,12 +1,51 @@
 import {
   CategoryItem,
   FaqItem,
+  FormsConfig,
   GuideItem,
   PublishPlan,
   SiteSettings,
   TestimonialItem,
   ValuationMultiplier,
 } from '../types/traspaso';
+
+export const DEFAULT_FORMS_CONFIG: FormsConfig = {
+  enabled: true,
+  whatsappNumber: '524421180494',
+  whatsappDisplay: '442 118 0494',
+  headerTitle: 'Formularios Tradia',
+  headerSubtitle:
+    'Publica un clasificado, solicita búsqueda personalizada de negocio o registra tu traspaso en minutos.',
+  allianceNote: 'TRADIA · Traspasos de Negocios — en alianza con Mujer Inmobiliaria & Asociadas',
+  enableClasificados: true,
+  enableBuscador: true,
+  enableTraspaso: true,
+  buscadorServicePriceMxn: 350,
+  extraListingPriceMxn: 50,
+  packages: [
+    {
+      id: 'pkg-basico',
+      name: 'Paquete Básico',
+      priceMxn: 99,
+      description: 'Anuncio con contacto directo.',
+      active: true,
+    },
+    {
+      id: 'pkg-intermedio',
+      name: 'Paquete Intermedio',
+      priceMxn: 199,
+      description: 'Anuncio destacado en la plataforma.',
+      active: true,
+    },
+    {
+      id: 'pkg-completo',
+      name: 'Paquete Completo',
+      priceMxn: 399,
+      description: 'Visita y asesoría, fotos y video, anuncio verificado con documentos.',
+      active: true,
+    },
+  ],
+};
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: 1,
@@ -96,6 +135,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     message: 'Hola, me gustaría recibir asesoría sobre un traspaso de negocio.',
     label: '¿Necesitas ayuda? Escríbenos',
   },
+  formsConfig: DEFAULT_FORMS_CONFIG,
   howItWorksBadge: 'Garantía de Transparencia Jurídica',
   howItWorksTitle: 'Cómo Funciona el Traspaso Seguro',
   howItWorksSubtitle:

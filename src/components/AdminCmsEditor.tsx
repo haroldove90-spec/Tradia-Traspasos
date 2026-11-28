@@ -20,6 +20,7 @@ import {
   ArrowUp,
   ArrowDown,
   RefreshCw,
+  ClipboardList,
 } from 'lucide-react';
 import {
   FaqItem,
@@ -31,6 +32,7 @@ import {
   TestimonialItem,
 } from '../types/traspaso';
 import { deleteMediaFile, listMediaFiles, uploadMediaFile } from '../lib/supabase';
+import { DEFAULT_FORMS_CONFIG } from '../data/defaultCmsData';
 
 interface AdminCmsEditorProps {
   settings: SiteSettings;
@@ -51,6 +53,7 @@ type CmsSection =
   | 'visibility'
   | 'hero'
   | 'contact'
+  | 'forms'
   | 'how_cta'
   | 'testimonials'
   | 'media'
@@ -203,6 +206,7 @@ export const AdminCmsEditor: React.FC<AdminCmsEditorProps> = ({
     { id: 'visibility', label: 'Secciones ON/OFF', icon: Eye },
     { id: 'hero', label: 'Portada y Slider', icon: Layout },
     { id: 'contact', label: 'Contacto, Redes y WhatsApp', icon: Phone },
+    { id: 'forms', label: 'Formularios Tradia', icon: ClipboardList },
     { id: 'how_cta', label: 'Proceso y CTA', icon: Megaphone },
     { id: 'testimonials', label: 'Métricas y Testimonios', icon: MessageSquareQuote },
     { id: 'media', label: 'Biblioteca de Fotos', icon: ImageIcon },
@@ -1870,6 +1874,245 @@ export const AdminCmsEditor: React.FC<AdminCmsEditorProps> = ({
           </div>
         </div>
       )}
+
+      {/* ================================================================== */}
+      {/* FORMULARIOS TRADIA (Clasificados, Buscador de Negocios, Traspaso) */}
+      {/* ================================================================== */}
+      {section === 'forms' && (() => {
+        const fc = draft.formsConfig || DEFAULT_FORMS_CONFIG;
+        const updateFc = (patch: Partial<typeof fc>) =>
+          setDraft((prev) => ({
+            ...prev,
+            formsConfig: { ...(prev.formsConfig || DEFAULT_FORMS_CONFIG), ...patch },
+          }));
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-5">
+              <div>
+                <h3 className="text-sm font-bold text-[#0F1014]">
+                  Configuración de Formularios Tradia (Clasificados, Buscador y Traspaso)
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Activa o desactiva cada formulario, actualiza el número de WhatsApp receptor y edita precios de paquetes en tiempo real.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  { key: 'enabled' as const, label: 'Módulo de Formularios' },
+                  { key: 'enableClasificados' as const, label: '1. Clasificados' },
+                  { key: 'enableBuscador' as const, label: '2. Buscador de Negocios' },
+                  { key: 'enableTraspaso' as const, label: '3. Publica tu Traspaso' },
+                ].map((item) => {
+                  const isOn = fc[item.key] !== false;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => updateFc({ [item.key]: !isOn })}
+                      className={`p-3 rounded-xl border text-left transition-all flex items-center justify-between ${
+                        isOn
+                          ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
+                          : 'bg-gray-50 border-gray-200 text-gray-500'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{item.label}</span>
+                      <span
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded ${
+                          isOn ? 'bg-emerald-600 text-white' : 'bg-gray-300 text-gray-700'
+                        }`}
+                      >
+                        {isOn ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    WhatsApp Receptor (solo dígitos con código país)
+                  </label>
+                  <input
+                    type="text"
+                    value={fc.whatsappNumber}
+                    onChange={(e) => updateFc({ whatsappNumber: e.target.value })}
+                    placeholder="524421180494"
+                    className="w-full text-xs border border-gray-300 rounded-lg p-2.5 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Teléfono Visible en Textos de Ayuda
+                  </label>
+                  <input
+                    type="text"
+                    value={fc.whatsappDisplay}
+                    onChange={(e) => updateFc({ whatsappDisplay: e.target.value })}
+                    placeholder="442 118 0494"
+                    className="w-full text-xs border border-gray-300 rounded-lg p-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Título Encabezado de Formularios
+                  </label>
+                  <input
+                    type="text"
+                    value={fc.headerTitle}
+                    onChange={(e) => updateFc({ headerTitle: e.target.value })}
+                    className="w-full text-xs border border-gray-300 rounded-lg p-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Nota de Alianza / Pie de Formulario
+                  </label>
+                  <input
+                    type="text"
+                    value={fc.allianceNote}
+                    onChange={(e) => updateFc({ allianceNote: e.target.value })}
+                    className="w-full text-xs border border-gray-300 rounded-lg p-2.5"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Subtítulo descriptivo de la sección Formularios
+                </label>
+                <textarea
+                  rows={2}
+                  value={fc.headerSubtitle}
+                  onChange={(e) => updateFc({ headerSubtitle: e.target.value })}
+                  className="w-full text-xs border border-gray-300 rounded-lg p-2.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Costo Servicio "Buscador de Negocios" (MXN)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={fc.buscadorServicePriceMxn}
+                    onChange={(e) =>
+                      updateFc({ buscadorServicePriceMxn: Number(e.target.value) || 0 })
+                    }
+                    className="w-full text-xs border border-gray-300 rounded-lg p-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Costo "Publicación Adicional" (MXN)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={fc.extraListingPriceMxn}
+                    onChange={(e) =>
+                      updateFc({ extraListingPriceMxn: Number(e.target.value) || 0 })
+                    }
+                    className="w-full text-xs border border-gray-300 rounded-lg p-2.5"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Paquetes de Publicación ($99, $199, $399) */}
+            <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-[#0F1014]">
+                  Paquetes de Publicación en Formularios
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Edita nombres, precios y descripciones de los paquetes mostrados en Clasificados, Buscador y Traspaso.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(fc.packages || DEFAULT_FORMS_CONFIG.packages).map((pkg, idx) => (
+                  <div
+                    key={pkg.id}
+                    className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-[#0F1014]">Paquete #{idx + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = fc.packages.map((p) =>
+                            p.id === pkg.id ? { ...p, active: !p.active } : p
+                          );
+                          updateFc({ packages: updated });
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          pkg.active
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-gray-200 text-gray-600'
+                        }`}
+                      >
+                        {pkg.active ? 'Activo' : 'Oculto'}
+                      </button>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-600 mb-1">Nombre</label>
+                      <input
+                        type="text"
+                        value={pkg.name}
+                        onChange={(e) => {
+                          const updated = fc.packages.map((p) =>
+                            p.id === pkg.id ? { ...p, name: e.target.value } : p
+                          );
+                          updateFc({ packages: updated });
+                        }}
+                        className="w-full border border-gray-300 rounded-lg p-2 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                        Precio (MXN)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pkg.priceMxn}
+                        onChange={(e) => {
+                          const updated = fc.packages.map((p) =>
+                            p.id === pkg.id ? { ...p, priceMxn: Number(e.target.value) || 0 } : p
+                          );
+                          updateFc({ packages: updated });
+                        }}
+                        className="w-full border border-gray-300 rounded-lg p-2 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                        Descripción
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={pkg.description}
+                        onChange={(e) => {
+                          const updated = fc.packages.map((p) =>
+                            p.id === pkg.id ? { ...p, description: e.target.value } : p
+                          );
+                          updateFc({ packages: updated });
+                        }}
+                        className="w-full border border-gray-300 rounded-lg p-2 bg-white"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

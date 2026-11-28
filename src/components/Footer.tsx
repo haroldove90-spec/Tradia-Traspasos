@@ -10,6 +10,7 @@ interface FooterProps {
   onOpenLegal: (tab: 'faq' | 'guias' | 'privacidad' | 'terminos') => void;
   onOpenValuation: () => void;
   onSelectCategory: (cat: string) => void;
+  onOpenFormTab?: (tab: 'clasificado' | 'buscador' | 'traspaso') => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -19,6 +20,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenLegal,
   onOpenValuation,
   onSelectCategory,
+  onOpenFormTab,
 }) => {
   const [imgError, setImgError] = useState(false);
 
@@ -197,6 +199,34 @@ export const Footer: React.FC<FooterProps> = ({
               Recursos & Legal
             </h4>
             <ul className="space-y-2 text-xs text-gray-300">
+              {settings.formsConfig?.enabled !== false && onOpenFormTab && (
+                <>
+                  <li>
+                    <button
+                      onClick={() => onOpenFormTab('clasificado')}
+                      className="hover:text-[#F6710C] transition-colors"
+                    >
+                      Publicar Clasificado
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => onOpenFormTab('buscador')}
+                      className="hover:text-[#F6710C] transition-colors"
+                    >
+                      Buscador de Negocios (${settings.formsConfig?.buscadorServicePriceMxn ?? 350})
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      onClick={() => onOpenFormTab('traspaso')}
+                      className="hover:text-[#F6710C] transition-colors"
+                    >
+                      Formulario de Traspaso
+                    </button>
+                  </li>
+                </>
+              )}
               <li>
                 <button onClick={onOpenValuation} className="hover:text-[#F6710C] transition-colors flex items-center gap-1">
                   <Calculator className="w-3.5 h-3.5 text-[#F6710C]" />

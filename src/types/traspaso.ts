@@ -245,6 +245,48 @@ export interface StorageMediaItem {
   createdAt?: string;
 }
 
+export type FormSubmissionType = 'clasificado' | 'buscador' | 'traspaso';
+
+export type FormSubmissionStatus = 'nuevo' | 'en_seguimiento' | 'cerrado' | 'descartado';
+
+export interface TradiaPackageOption {
+  id: string;
+  name: string;
+  priceMxn: number;
+  description: string;
+  active: boolean;
+}
+
+export interface FormsConfig {
+  enabled: boolean;
+  whatsappNumber: string;
+  whatsappDisplay: string;
+  headerTitle: string;
+  headerSubtitle: string;
+  allianceNote: string;
+  enableClasificados: boolean;
+  enableBuscador: boolean;
+  enableTraspaso: boolean;
+  buscadorServicePriceMxn: number;
+  extraListingPriceMxn: number;
+  packages: TradiaPackageOption[];
+}
+
+export interface FormSubmissionItem {
+  id: string;
+  formType: FormSubmissionType;
+  contactName: string;
+  whatsapp: string;
+  titleOrBusiness: string;
+  zoneOrLocation: string;
+  packageSelected: string;
+  summaryText: string;
+  payload: Record<string, unknown>;
+  status: FormSubmissionStatus;
+  internalNotes?: string;
+  createdAt: string;
+}
+
 export interface SiteSettings {
   id: number;
   brandName: string;
@@ -274,6 +316,7 @@ export interface SiteSettings {
   contactLinks: ContactLinkItem[];
   socialLinks: SocialLinkItem[];
   whatsappWidget: WhatsappWidgetConfig;
+  formsConfig: FormsConfig;
   howItWorksBadge: string;
   howItWorksTitle: string;
   howItWorksSubtitle: string;
